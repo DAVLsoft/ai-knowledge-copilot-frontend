@@ -24,9 +24,12 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { useAuthStore } from "@/stores/authStore";
+import { ApiError } from "@/api/api-error";
+import { loginUser } from "@/api/auth-api";
 
 type LoginFormValues = {
-  identifier: string;
+  username: string;
   password: string;
 };
 
@@ -40,16 +43,44 @@ export const LoginForm = ({
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     defaultValues: {
-      identifier: "",
+      username: "",
       password: "",
     },
   });
 
   const onSubmit = async (data: LoginFormValues) => {
-    console.log(data);
+    try {
+      const { username, password } = data;
+      const response = await loginUser(username, password);
+
+      useAuthStore.getState().setSession(response.access_token, response.user);
+
+      //navigate()
+    } catch (error) {
+      if (error instanceof ApiError) {
+        Object.entries(error.fieldErrors).forEach(([field, message]) => {
+          setError(field as keyof LoginFormValues, {
+            message,
+          });
+        });
+
+        if (Object.keys(error.fieldErrors).length === 0) {
+          setError("root", {
+            message: error.message,
+          });
+        }
+
+        return;
+      }
+
+      setError("root", {
+        message: "Unexpected error. Please try again.",
+      });
+    }
   };
 
   return (
@@ -64,11 +95,11 @@ export const LoginForm = ({
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)}>
             <FieldGroup>
-              <Field data-invalid={errors.identifier ? true : undefined}>
+              <Field data-invalid={errors.username ? true : undefined}>
                 <FieldLabel htmlFor="identifier">Username</FieldLabel>
                 <Input
                   id="identifier"
-                  {...register("identifier", {
+                  {...register("username", {
                     required: "Username or email is required",
                     minLength: {
                       value: 3,
@@ -90,14 +121,14 @@ export const LoginForm = ({
                     },
                   })}
                   placeholder="Enter your email or username"
-                  aria-invalid={errors.identifier ? true : undefined}
+                  aria-invalid={errors.username ? true : undefined}
                   aria-describedby={
-                    errors.identifier ? "identifier-error" : undefined
+                    errors.username ? "identifier-error" : undefined
                   }
                 />
-                {errors.identifier && (
+                {errors.username && (
                   <FieldError id="identifier-error">
-                    {errors.identifier.message}
+                    {errors.username.message}
                   </FieldError>
                 )}
               </Field>
@@ -160,6 +191,11 @@ export const LoginForm = ({
                 <Button type="submit" disabled={isSubmitting}>
                   {isSubmitting ? "Signing in..." : "Sign in"}
                 </Button>
+                {errors.root && (
+                  <FieldError className="text-center">
+                    {errors.root.message}
+                  </FieldError>
+                )}
                 <FieldDescription className="text-center">
                   Don&apos;t have an account?{" "}
                   <Link to="/register">Sign up</Link>
