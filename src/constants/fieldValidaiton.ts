@@ -23,12 +23,15 @@ const fieldValidation = {
     },
     password: {
       required: "Password is required",
-      setValueAs: (value: string) => value.replace(/\s/gu, ""),
       minLength: {
         value: 8,
         message: "Must be at least 8 characters",
       },
       validate: (value: string) => {
+        if (/\s/u.test(value)) {
+          return "Password must not contain whitespace";
+        }
+
         if (!/[A-Z]/u.test(value)) {
           return "Must include at least one uppercase letter";
         }
@@ -66,12 +69,15 @@ const fieldValidation = {
     },
     password: {
       required: "Password is required",
-      setValueAs: (value: string) => value.replace(/\s/gu, ""),
       minLength: {
         value: 8,
         message: "The password must contain at least 8 characters.",
       },
       validate: (value: string) => {
+        if (/\s/u.test(value)) {
+          return "Password must not contain whitespace";
+        }
+
         if (!/[A-Z]/u.test(value)) {
           return "Must include at least one uppercase letter";
         }

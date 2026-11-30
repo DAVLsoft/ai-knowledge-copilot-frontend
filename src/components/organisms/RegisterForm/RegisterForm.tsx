@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
 import fieldValidation from "@/constants/fieldValidaiton";
+import { ROUTES } from "@/constants/routes";
 
 type RegisterFormValues = {
   email: string;
@@ -61,7 +62,7 @@ export const RegisterForm = () => {
         type: "success",
       });
 
-      navigate("/login", { replace: true });
+      navigate(ROUTES.login, { replace: true });
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 409) {
