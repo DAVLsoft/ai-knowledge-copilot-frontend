@@ -51,7 +51,10 @@ export interface DocumentItem {
 interface DocumentsPageProps {
   documents?: DocumentItem[];
   isLoading?: boolean;
-  onAttachFiles?: (files: File[]) => void;
+  onAttachFiles?: (
+    files: File[],
+    onProgress: (file: File, percentage: number) => void,
+  ) => void | Promise<void>;
 }
 
 export function DocumentsPage({

@@ -15,7 +15,7 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { Pin, History, PencilLine, File } from "lucide-react";
+import { Pin, History, PencilLine, File, BookOpen } from "lucide-react";
 import { Theme } from "@/components/molecules/Theme";
 
 const data = {
@@ -69,6 +69,26 @@ const data = {
         },
         {
           title: "Sample contract",
+          url: "#",
+        },
+      ],
+    },
+    {
+      title: "Experience more",
+      url: "#",
+      icon: BookOpen,
+      isActive: false,
+      items: [
+        {
+          title: "About Us",
+          url: "#",
+        },
+        {
+          title: "Privacy Policy",
+          url: "#",
+        },
+        {
+          title: "About this Product",
           url: "#",
         },
       ],
