@@ -1,9 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
-import * as React from "react";
 import { Toast as ToastPrimitive } from "@base-ui/react/toast";
 import { cn } from "cn";
-
-import { Button } from "@/components/ui/button";
 import {
   XIcon,
   CircleCheckIcon,
@@ -12,6 +9,9 @@ import {
   OctagonXIcon,
   Loader2Icon,
 } from "lucide-react";
+import * as React from "react";
+
+import { Button } from "@/components/ui/button";
 
 const toast = ToastPrimitive.createToastManager();
 
@@ -140,7 +140,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
   let icon: React.ReactNode = null;
 
   if (type === "success") {
-    icon = <CircleCheckIcon aria-hidden="true" />;
+    icon = <CircleCheckIcon aria-hidden="true" className="text-chart-2" />;
   }
 
   if (type === "info") {

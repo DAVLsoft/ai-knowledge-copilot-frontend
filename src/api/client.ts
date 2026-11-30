@@ -1,5 +1,6 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
-import { ApiError, normalizeApiError } from "@/api/api-error";
+
+import { ApiError, normalizeApiError } from "@/api/apiError";
 import { useAuthStore } from "@/stores/authStore";
 
 declare module "axios" {
@@ -14,10 +15,34 @@ declare module "axios" {
   }
 }
 
-const baseURL = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api/v1";
+// In development, use the Vite proxy to avoid browser CORS restrictions.
+// Set VITE_API_URL to an absolute HTTP(S) backend URL for deployments.
+
+// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+const baseURL = (() => {
+  if (!configuredApiUrl) return "/api/v1";
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+    const url = new URL(configuredApiUrl);
+
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      throw new Error();
+    }
+
+    return url.toString().replace(/\/$/u, "");
+  } catch {
+    throw new Error("VITE_API_URL must be an absolute HTTP(S) URL.");
+  }
+})();
 
 export const api = axios.create({
   baseURL,
+  timeout: 15_000,
+  // Bearer-token auth does not require cookies. Enable this explicitly only
+  // When a future backend uses cookie-based authentication.
+  withCredentials: import.meta.env.VITE_API_WITH_CREDENTIALS === "true",
 });
 
 const emitApiError = (error: ApiError) => {
@@ -41,8 +66,9 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error: unknown) => {
+  async (error: unknown) => {
     if (axios.isCancel(error)) return Promise.reject(error);
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
     if (!axios.isAxiosError(error)) return Promise.reject(error);
 
     if (!error.response) {
@@ -78,6 +104,7 @@ api.interceptors.response.use(
 
     if (
       apiError.status === 403 ||
+      apiError.status === 404 ||
       (apiError.status !== null && apiError.status >= 500)
     ) {
       emitApiError(apiError);

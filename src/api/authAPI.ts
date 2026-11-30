@@ -1,9 +1,9 @@
-import type { User } from "@/types/user";
 import { api } from "@/api/client";
+import type { User } from "@/types/user";
 
 type LoginResponse = {
   access_token: string;
-  token_type: "bearer";
+  token_type: "bearer" | "Bearer";
   user: User;
 };
 

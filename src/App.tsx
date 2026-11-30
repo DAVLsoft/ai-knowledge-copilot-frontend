@@ -1,13 +1,16 @@
 import { Route, Routes } from "react-router-dom";
-import { LoginPage } from "./components/pages/LoginPage";
-import { RegisterPage } from "./components/pages/RegisterPage";
-import ProtectedRoute from "./routes/guards/ProtectedRoute";
-import { AuthTemplate } from "./components/templates/AuthTemplate";
-import GuestRoute from "./routes/guards/GuestRoute";
-import { ROUTES } from "./constants/routes";
-import NotFoundPage from "./components/pages/NotFoundPage/NotFoundPage";
 
-const App = () => {
+import { DocumentsPage } from "@/components/pages/DocumentsPage";
+import { LoginPage } from "@/components/pages/LoginPage";
+import { NotFoundPage } from "@/components/pages/NotFoundPage";
+import { RegisterPage } from "@/components/pages/RegisterPage";
+import { AuthTemplate } from "@/components/templates/AuthTemplate";
+import { WorkspaceTemplate } from "@/components/templates/WorkspaceTemplate";
+import { ROUTES } from "@/constants/routes";
+import { GuestRoute } from "@/routes/GuestRoute";
+import { ProtectedRoute } from "@/routes/ProtectedRoute";
+
+export const App = () => {
   return (
     <Routes>
       <Route element={<GuestRoute />}>
@@ -18,14 +21,12 @@ const App = () => {
       </Route>
 
       <Route element={<ProtectedRoute />}>
-        {/*<Route element={<WorkspaceTemplate />}>
-          <Route path="/workspace/dashboard" element={<DashboardPage />} />
-        </Route>*/}
+        <Route element={<WorkspaceTemplate />}>
+          <Route path={ROUTES.documents} element={<DocumentsPage />} />
+        </Route>
       </Route>
 
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 };
-
-export default App;

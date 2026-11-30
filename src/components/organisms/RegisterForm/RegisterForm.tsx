@@ -1,4 +1,10 @@
-import { cn } from "cn";
+import { Eye, EyeOff } from "lucide-react";
+import { useState } from "react";
+import { useForm, type SubmitHandler } from "react-hook-form";
+import { Link, useNavigate } from "react-router-dom";
+
+import { ApiError } from "@/api/apiError";
+import { registerUser } from "@/api/authAPI";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -15,15 +21,12 @@ import {
   FieldError,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { useForm } from "react-hook-form";
-import { Link } from "react-router-dom";
-import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
 import {
   InputGroup,
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { toast } from "@/components/ui/toast";
 import fieldValidation from "@/constants/fieldValidaiton";
 
 type RegisterFormValues = {
@@ -32,13 +35,12 @@ type RegisterFormValues = {
   password: string;
 };
 
-export const RegisterForm = ({
-  className,
-  ...props
-}: React.ComponentProps<"div">) => {
+export const RegisterForm = () => {
   const [showPassword, setShowPassword] = useState(false);
   const {
     register,
+    handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     defaultValues: {
@@ -48,121 +50,176 @@ export const RegisterForm = ({
     },
   });
 
+  const navigate = useNavigate();
+
+  const onSubmit: SubmitHandler<RegisterFormValues> = async (data) => {
+    try {
+      await registerUser(data);
+
+      toast.add({
+        title: "Account successfully created!",
+        type: "success",
+      });
+
+      navigate("/login", { replace: true });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.status === 409) {
+          setError("root", {
+            message:
+              error.message ||
+              "An account with this email or username already exists.",
+          });
+          return;
+        }
+
+        const formFields = new Set<keyof RegisterFormValues>([
+          "email",
+          "username",
+          "password",
+        ]);
+        let hasVisibleFieldError = false;
+
+        Object.entries(error.fieldErrors).forEach(([field, message]) => {
+          if (!formFields.has(field as keyof RegisterFormValues)) return;
+
+          setError(field as keyof RegisterFormValues, {
+            message,
+          });
+          hasVisibleFieldError = true;
+        });
+
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+        if (!hasVisibleFieldError) {
+          setError("root", {
+            message: error.message,
+          });
+        }
+
+        return;
+      }
+
+      setError("root", {
+        message: "Unexpected error. Please try again.",
+      });
+    }
+  };
+
   return (
-    <div className={cn("flex flex-col gap-6", className)} {...props}>
-      <Card>
-        <CardHeader className="items-center gap-2">
-          <img
-            className="m-auto h-10 w-10 rounded-md"
-            src="/Logo.webp"
-            alt="Logo"
-          />
-          <CardTitle className="text-center text-xl">
-            Create your account
-          </CardTitle>
-          <CardDescription className="text-center">
-            Enter your username, email, and password to get started.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form>
-            <FieldGroup>
-              <Field
-                className="gap-2"
-                data-invalid={errors.email ? true : undefined}
-              >
-                <FieldLabel htmlFor="email">Email</FieldLabel>
-                <Input
-                  id="email"
-                  type="email"
-                  {...register("email", fieldValidation.register.email)}
-                  placeholder="Enter your email address"
-                  aria-invalid={errors.email ? true : undefined}
+    <Card className="flex flex-col gap-6">
+      <CardHeader className="items-center gap-2">
+        <img
+          className="m-auto h-10 w-10 rounded-md"
+          src="/Logo.webp"
+          alt="Logo"
+        />
+        <CardTitle className="text-center text-xl font-semibold">
+          Create your account
+        </CardTitle>
+        <CardDescription className="text-center">
+          Enter your username, email, and password to get started.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <FieldGroup>
+            <Field
+              className="gap-2"
+              data-invalid={errors.email ? true : undefined}
+            >
+              <FieldLabel htmlFor="email">Email</FieldLabel>
+              <Input
+                id="email"
+                type="email"
+                {...register("email", fieldValidation.register.email)}
+                placeholder="Enter your email address"
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={
+                  errors.email ? "email-error" : "email-description"
+                }
+              />
+              {errors.email && (
+                <FieldError id="email-error">{errors.email.message}</FieldError>
+              )}
+            </Field>
+            <Field
+              className="gap-2"
+              data-invalid={errors.username ? true : undefined}
+            >
+              <FieldLabel htmlFor="username">Username</FieldLabel>
+              <Input
+                id="username"
+                type="text"
+                {...register("username", fieldValidation.register.username)}
+                placeholder="Enter your username"
+                aria-invalid={errors.username ? true : undefined}
+                aria-describedby={
+                  errors.username ? "username-error" : "username-description"
+                }
+              />
+              {errors.username && (
+                <FieldError id="username-error">
+                  {errors.username.message}
+                </FieldError>
+              )}
+            </Field>
+            <Field
+              className="gap-2"
+              data-invalid={errors.password ? true : undefined}
+            >
+              <div className="flex items-center">
+                <FieldLabel htmlFor="password">Password</FieldLabel>
+              </div>
+              <InputGroup>
+                <InputGroupInput
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  className="pr-10"
+                  {...register("password", fieldValidation.register.password)}
+                  aria-invalid={errors.password ? true : undefined}
                   aria-describedby={
-                    errors.email ? "email-error" : "email-description"
+                    errors.password ? "password-error" : "password-description"
                   }
                 />
-                {errors.email && (
-                  <FieldError id="email-error">
-                    {errors.email.message}
-                  </FieldError>
-                )}
-              </Field>
-              <Field
-                className="gap-2"
-                data-invalid={errors.username ? true : undefined}
-              >
-                <FieldLabel htmlFor="username">Username</FieldLabel>
-                <Input
-                  id="username"
-                  type="text"
-                  {...register("username", fieldValidation.register.username)}
-                  placeholder="Enter your username"
-                  aria-invalid={errors.username ? true : undefined}
-                  aria-describedby={
-                    errors.username ? "username-error" : "username-description"
-                  }
-                />
-                {errors.username && (
-                  <FieldError id="username-error">
-                    {errors.username.message}
-                  </FieldError>
-                )}
-              </Field>
-              <Field
-                className="gap-2"
-                data-invalid={errors.password ? true : undefined}
-              >
-                <div className="flex items-center">
-                  <FieldLabel htmlFor="password">Password</FieldLabel>
-                </div>
-                <InputGroup>
-                  <InputGroupInput
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    className="pr-10"
-                    {...register("password", fieldValidation.register.password)}
-                    aria-invalid={errors.password ? true : undefined}
-                    aria-describedby={
-                      errors.password
-                        ? "password-error"
-                        : "password-description"
-                    }
-                  />
-                  <InputGroupButton
-                    type="button"
-                    size="icon-sm"
-                    aria-label={
-                      showPassword ? "Hide password" : "Show password"
-                    }
-                    aria-controls="password"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? (
-                      <EyeOff aria-hidden="true" />
-                    ) : (
-                      <Eye aria-hidden="true" />
-                    )}
-                  </InputGroupButton>
-                </InputGroup>
-                {errors.password && (
-                  <FieldError id="password-error">
-                    {errors.password.message}
-                  </FieldError>
-                )}
-              </Field>
-              <Field>
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? "Creating..." : "Create account"}
-                </Button>
-                <FieldDescription className="text-center">
-                  Already have an account? <Link to="/login">Log in</Link>
-                </FieldDescription>
-              </Field>
-            </FieldGroup>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+                <InputGroupButton
+                  type="button"
+                  size="icon-sm"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-controls="password"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? (
+                    <EyeOff aria-hidden="true" className="text-foreground" />
+                  ) : (
+                    <Eye aria-hidden="true" className="text-foreground" />
+                  )}
+                </InputGroupButton>
+              </InputGroup>
+              {errors.password && (
+                <FieldError id="password-error">
+                  {errors.password.message}
+                </FieldError>
+              )}
+            </Field>
+            <Field>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Creating..." : "Create account"}
+              </Button>
+              {errors.root && (
+                <FieldError className="text-center">
+                  {errors.root.message}
+                </FieldError>
+              )}
+              <FieldDescription className="text-center">
+                Already have an account?{" "}
+                <Link to="/login" className="font-medium text-foreground">
+                  Log in
+                </Link>
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+        </form>
+      </CardContent>
+    </Card>
   );
 };

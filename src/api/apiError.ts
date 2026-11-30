@@ -5,7 +5,7 @@ export class ApiError extends Error {
   public readonly code: string;
   public readonly fieldErrors: FieldErrors;
 
-  constructor(
+  public constructor(
     status: number | null,
     code: string,
     message: string,
@@ -27,10 +27,10 @@ export const normalizeApiError = (
   const body = payload as {
     detail?:
       | string
-      | Array<{
-          loc?: Array<string | number>;
+      | {
+          loc?: (string | number)[];
           msg?: string;
-        }>;
+        }[];
     message?: string;
     code?: string;
   } | null;
@@ -68,8 +68,7 @@ export const normalizeApiError = (
     status,
     body?.code ?? `HTTP_${status}`,
     (typeof body?.detail === "string" && body.detail) ||
-      body?.message ||
-      messages[status] ||
+      (body?.message ?? messages[status]) ||
       "The request failed",
   );
 };

@@ -1,6 +1,7 @@
-import type { ApiError } from "@/api/api-error";
-import { useToastManager } from "@/components/ui/toast";
 import { useEffect } from "react";
+
+import type { ApiError } from "@/api/apiError";
+import { useToastManager } from "@/components/ui/toast";
 
 const getToastTitle = (error: ApiError) => {
   if (error.code === "AUTH_SESSION_EXPIRED") {
@@ -15,6 +16,10 @@ const getToastTitle = (error: ApiError) => {
     return "Access denied";
   }
 
+  if (error.status === 404) {
+    return "Not found";
+  }
+
   if (error.status === null) {
     return "Connection error";
   }
@@ -22,7 +27,7 @@ const getToastTitle = (error: ApiError) => {
   return "Request failed";
 };
 
-const ApiErrorToasts = () => {
+export const ApiErrorToasts = () => {
   const toastManager = useToastManager();
 
   useEffect(() => {
@@ -45,5 +50,3 @@ const ApiErrorToasts = () => {
 
   return null;
 };
-
-export default ApiErrorToasts;
