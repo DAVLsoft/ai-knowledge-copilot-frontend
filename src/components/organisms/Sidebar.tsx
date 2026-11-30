@@ -1,11 +1,9 @@
-"use client";
 import * as React from "react";
 import { Link } from "react-router-dom";
 
 import { Logo } from "@/components/atoms/Logo";
 import { NavMain } from "@/components/molecules/Navigation";
-import { NavTheme } from "@/components/molecules/Theme";
-import { NavUser } from "@/components/molecules/UserProfile";
+import { NavUser } from "@/components/molecules/NavUser";
 import {
   Sidebar,
   SidebarContent,
@@ -18,12 +16,11 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Pin, History, PencilLine, File } from "lucide-react";
+import { Theme } from "@/components/molecules/Theme";
 
 const data = {
   user: {
     name: "User1234",
-    email: "user1234@example.com",
-    avatar: "/avatars/shadcn.jpg",
   },
   navMain: [
     {
@@ -40,7 +37,7 @@ const data = {
       title: "Pinned",
       url: "#",
       icon: Pin,
-      isActive: true,
+      isActive: false,
       items: [
         {
           title: "Vacation/PTO policy",
@@ -60,7 +57,7 @@ const data = {
       title: "History",
       url: "#",
       icon: History,
-      isActive: true,
+      isActive: false,
       items: [
         {
           title: "Customer service guidelines",
@@ -86,12 +83,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              render={<Link to="/" aria-label="Acme Inc. home" />}
+              render={<Link to="/" aria-label="DAVLsoft" />}
               className="group-data-[collapsible=icon]:p-0!"
             >
               <Logo className="shrink-0" />
               <span className="text-base font-semibold group-data-[collapsible=icon]:hidden">
-                Acme Inc.
+                DAVLsoft
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -101,8 +98,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarContent>
         <NavMain items={data.navMain} />
       </SidebarContent>
-      <SidebarFooter>
-        <NavTheme />
+      <SidebarFooter className="gap-4">
+        <Theme />
         <NavUser user={data.user} />
       </SidebarFooter>
       <SidebarRail />

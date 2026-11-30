@@ -1,4 +1,3 @@
-"use client";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
