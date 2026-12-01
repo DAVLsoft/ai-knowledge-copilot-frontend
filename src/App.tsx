@@ -1,20 +1,66 @@
+import { useEffect, useRef } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import WorkspaceLayout from "./components/templates/WorkspaceLayout";
-import { DocumentsPage } from "./components/pages/DocumentsPage";
-import sampleDocuments from "./api/documents.json";
 
-const App = () => {
+import { getCurrentUser } from "@/api/authAPI";
+import { DocumentsPage } from "@/components/pages/DocumentsPage";
+import { LoginPage } from "@/components/pages/LoginPage";
+import { NotFoundPage } from "@/components/pages/NotFoundPage";
+import { RegisterPage } from "@/components/pages/RegisterPage";
+import { AuthTemplate } from "@/components/templates/AuthTemplate";
+import { WorkspaceTemplate } from "@/components/templates/WorkspaceTemplate";
+import { ROUTES } from "@/constants/routes";
+import { GuestRoute } from "@/routes/GuestRoute";
+import { ProtectedRoute } from "@/routes/ProtectedRoute";
+import { useAuthStore } from "@/stores/authStore";
+
+export const App = () => {
+  const logout = useAuthStore((state) => state.logout);
+  const bootstrapRequest = useRef<ReturnType<typeof getCurrentUser> | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    bootstrapRequest.current ??= getCurrentUser();
+
+    // eslint-disable-next-line no-void
+    void bootstrapRequest.current
+      .then((user) => {
+        if (cancelled) return;
+
+        useAuthStore.getState().setUser(user);
+        useAuthStore.getState().setStatus("authenticated");
+      })
+      .catch(() => {
+        if (!cancelled) logout();
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [logout]);
+
   return (
     <Routes>
-      <Route element={<WorkspaceLayout />}>
-        <Route index element={<Navigate to="/documents" replace />} />
+      <Route element={<GuestRoute />}>
         <Route
-          path="documents"
-          element={<DocumentsPage documents={sampleDocuments} />}
+          path={ROUTES.home}
+          element={<Navigate to={ROUTES.login} replace />}
         />
+        <Route element={<AuthTemplate />}>
+          <Route path={ROUTES.login} element={<LoginPage />} />
+          <Route path={ROUTES.register} element={<RegisterPage />} />
+        </Route>
       </Route>
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<WorkspaceTemplate />}>
+          <Route path={ROUTES.documents} element={<DocumentsPage />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 };
-
-export default App;
