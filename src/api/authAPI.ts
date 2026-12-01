@@ -35,7 +35,7 @@ export const loginUser = async (username: string, password: string) => {
 };
 
 export const getCurrentUser = async () => {
-  const response = await api.get<User>("/me");
+  const response = await api.get<User>("/users/me");
 
   return response.data;
 };

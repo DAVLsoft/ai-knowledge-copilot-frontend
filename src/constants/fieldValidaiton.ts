@@ -23,25 +23,6 @@ const fieldValidation = {
     },
     password: {
       required: "Password is required",
-      minLength: {
-        value: 8,
-        message: "Must be at least 8 characters",
-      },
-      validate: (value: string) => {
-        if (/\s/u.test(value)) {
-          return "Password must not contain whitespace";
-        }
-
-        if (!/[A-Z]/u.test(value)) {
-          return "Must include at least one uppercase letter";
-        }
-
-        if (!/[^A-Za-z0-9\s]/u.test(value)) {
-          return "Must include at least one symbol";
-        }
-
-        return true;
-      },
     },
   },
   register: {

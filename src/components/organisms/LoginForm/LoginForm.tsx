@@ -57,7 +57,9 @@ export const LoginForm = () => {
       const { username, password } = data;
       const response = await loginUser(username, password);
 
-      useAuthStore.getState().setSession(response.access_token, response.user);
+      useAuthStore.getState().setAccessToken(response.access_token);
+      useAuthStore.getState().setUser(response.user);
+      useAuthStore.getState().setStatus("authenticated");
 
       toast.add({
         title: "Successfully logged in!",
