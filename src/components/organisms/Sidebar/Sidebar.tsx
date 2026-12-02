@@ -1,9 +1,11 @@
+import { Pin, History, PencilLine, File, BookOpen } from "lucide-react";
 import * as React from "react";
 import { Link } from "react-router-dom";
 
 import { Logo } from "@/components/atoms/Logo";
-import { NavMain } from "@/components/molecules/Navigation";
+import { Navigation } from "@/components/molecules/Navigation";
 import { NavUser } from "@/components/molecules/NavUser";
+import { Theme } from "@/components/molecules/Theme";
 import {
   Sidebar,
   SidebarContent,
@@ -15,8 +17,7 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { Pin, History, PencilLine, File, BookOpen } from "lucide-react";
-import { Theme } from "@/components/molecules/Theme";
+import { ROUTES } from "@/constants/routes";
 
 const data = {
   user: {
@@ -25,7 +26,7 @@ const data = {
   navMain: [
     {
       title: "Documents",
-      url: "/documents",
+      url: ROUTES.documents,
       icon: File,
     },
     {
@@ -96,7 +97,9 @@ const data = {
   ],
 };
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+export const AppSidebar = ({
+  ...props
+}: React.ComponentProps<typeof Sidebar>) => {
   return (
     <Sidebar className="py-6" {...props}>
       <SidebarHeader className="flex flex-row justify-between group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-center">
@@ -116,7 +119,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarTrigger className="group-data-[collapsible=icon]:hidden" />
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
+        <Navigation items={data.navMain} />
       </SidebarContent>
       <SidebarFooter className="gap-4">
         <Theme />
@@ -125,4 +128,4 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarRail />
     </Sidebar>
   );
-}
+};

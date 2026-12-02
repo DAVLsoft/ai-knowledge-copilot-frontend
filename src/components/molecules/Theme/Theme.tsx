@@ -1,8 +1,9 @@
 import { Sun } from "lucide-react";
-import { useTheme } from "@/hooks/use-theme";
-import { SidebarMenu, SidebarMenuItem } from "@/components/ui/sidebar";
 
-export function Theme() {
+import { SidebarMenu, SidebarMenuItem } from "@/components/ui/sidebar";
+import { useTheme } from "@/hooks/use-theme";
+
+export const Theme = () => {
   const { theme, setTheme } = useTheme();
   const isLightMode = theme === "light";
 
@@ -26,4 +27,4 @@ export function Theme() {
       </SidebarMenuItem>
     </SidebarMenu>
   );
-}
+};

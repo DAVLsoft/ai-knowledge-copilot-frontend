@@ -1,4 +1,5 @@
 import { FileText, Trash2 } from "lucide-react";
+
 import {
   Attachment,
   AttachmentAction,
@@ -18,29 +19,36 @@ interface UploadFileRowProps {
   onRemove: () => void;
 }
 
-function formatFileSize(size: number) {
+const formatFileSize = (size: number) => {
   if (size < 1024 * 1024) {
     return `${Math.max(1, Math.round(size / 1024))} KB`;
   }
 
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-}
+};
 
-export function UploadFileRow({
+export const UploadFileRow = ({
   file,
   percentage,
   isActive,
   isUploading,
   uploadError,
   onRemove,
-}: UploadFileRowProps) {
-  const attachmentState = uploadError
-    ? "error"
-    : isActive
-      ? "uploading"
-      : percentage === 100
-        ? "done"
-        : "idle";
+}: UploadFileRowProps) => {
+  let attachmentState: "done" | "idle" | "uploading" | "processing" | "error" =
+    "idle";
+  let uploadDescription = `Waiting... · ${formatFileSize(file.size)}`;
+
+  if (uploadError) {
+    attachmentState = "error";
+    uploadDescription = uploadError;
+  } else if (isActive) {
+    attachmentState = "uploading";
+    uploadDescription = `Uploading progress... · ${formatFileSize(file.size)}`;
+  } else if (percentage === 100) {
+    attachmentState = "done";
+    uploadDescription = `Uploaded · ${formatFileSize(file.size)}`;
+  }
 
   return (
     <li className="space-y-2">
@@ -53,14 +61,7 @@ export function UploadFileRow({
         </AttachmentMedia>
         <AttachmentContent className="flex h-10 flex-col justify-between">
           <AttachmentTitle>{file.name}</AttachmentTitle>
-          <AttachmentDescription>
-            {uploadError ||
-              (percentage === 100
-                ? `Uploaded · ${formatFileSize(file.size)}`
-                : isActive
-                  ? `Uploading progress... · ${formatFileSize(file.size)}`
-                  : `Waiting... · ${formatFileSize(file.size)}`)}
-          </AttachmentDescription>
+          <AttachmentDescription>{uploadDescription}</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions className="flex-col items-end gap-2">
           <AttachmentAction
@@ -94,4 +95,4 @@ export function UploadFileRow({
       </Attachment>
     </li>
   );
-}
+};

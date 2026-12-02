@@ -1,14 +1,15 @@
-import type { ComponentProps } from "react";
 import { cn } from "cn";
+
+import type { ComponentProps } from "react";
 
 type LogoProps = ComponentProps<"img">;
 
-export function Logo({
+export const Logo = ({
   alt = "Logo",
   className,
   src = "/logo.webp",
   ...props
-}: LogoProps) {
+}: LogoProps) => {
   return (
     <img
       alt={alt}
@@ -17,4 +18,4 @@ export function Logo({
       {...props}
     />
   );
-}
+};

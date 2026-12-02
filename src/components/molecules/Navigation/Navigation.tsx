@@ -1,5 +1,6 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
+
 import {
   Collapsible,
   CollapsibleContent,
@@ -15,7 +16,7 @@ import {
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
 
-export function NavMain({
+export const Navigation = ({
   items,
 }: {
   items: {
@@ -28,7 +29,7 @@ export function NavMain({
       url: string;
     }[];
   }[];
-}) {
+}) => {
   const { pathname } = useLocation();
 
   return (
@@ -90,4 +91,4 @@ export function NavMain({
       </SidebarMenu>
     </SidebarGroup>
   );
-}
+};

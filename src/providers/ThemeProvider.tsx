@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+
 import { ThemeProviderContext, type Theme } from "@/providers/theme-context";
 
 type ThemeProviderProps = {
@@ -8,11 +14,11 @@ type ThemeProviderProps = {
   storageKey?: string;
 };
 
-export function ThemeProvider({
+export const ThemeProvider = ({
   children,
   defaultTheme = "system",
   storageKey = "vite-ui-theme",
-}: ThemeProviderProps) {
+}: ThemeProviderProps) => {
   const [theme, setThemeState] = useState<Theme>(() => {
     const storedTheme = window.localStorage.getItem(storageKey);
 
@@ -41,6 +47,7 @@ export function ThemeProvider({
 
     root.classList.toggle("dark", theme === "dark");
     root.classList.toggle("light", theme === "light");
+    return undefined;
   }, [theme]);
 
   const setTheme = useCallback(
@@ -57,4 +64,4 @@ export function ThemeProvider({
       {children}
     </ThemeProviderContext.Provider>
   );
-}
+};

@@ -1,8 +1,24 @@
-import { useState } from "react";
+import { cn } from "cn";
 import { CircleHelp, Cloud, Filter, Plus, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { useState, type ReactNode } from "react";
+
 import { UploadFilesDialog } from "@/components/organisms/UploadFilesDialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Empty,
   EmptyContent,
@@ -12,6 +28,11 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
   Table,
   TableBody,
   TableCell,
@@ -19,26 +40,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Card,
-  CardAction,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { cn } from "cn";
 
 export interface DocumentItem {
   id: number;
@@ -57,15 +58,52 @@ interface DocumentsPageProps {
   ) => void | Promise<void>;
 }
 
-export function DocumentsPage({
+export const DocumentsPage = ({
   documents = [],
   isLoading = false,
   onAttachFiles,
-}: DocumentsPageProps) {
+}: DocumentsPageProps) => {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [activeErrorDocumentId, setActiveErrorDocumentId] = useState<
     number | null
   >(null);
+  let documentState: ReactNode = null;
+
+  if (isLoading) {
+    documentState = (
+      <div className="flex flex-1 items-center justify-center">
+        Loading documents...
+      </div>
+    );
+  } else if (documents.length === 0) {
+    documentState = (
+      <div className="flex flex-1 items-center justify-center py-8">
+        <Card className="mx-auto w-full max-w-109.5 border border-dashed shadow-none ring-0">
+          <Empty className="min-h-48 border-0 p-6">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Cloud className="text-muted-foreground" aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>Cloud Storage Empty</EmptyTitle>
+              <EmptyDescription className="max-w-56">
+                Upload files to your cloud storage to access them anywhere.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsUploadDialogOpen(true)}
+              >
+                Upload Files
+              </Button>
+            </EmptyContent>
+          </Empty>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <section className="flex min-h-full flex-col">
@@ -218,40 +256,7 @@ export function DocumentsPage({
           </DropdownMenu>
         </div>
 
-        {isLoading ? (
-          <div className="flex flex-1 items-center justify-center">
-            Loading documents...
-          </div>
-        ) : documents.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center py-8">
-            <Card className="mx-auto w-full max-w-109.5 border border-dashed shadow-none ring-0">
-              <Empty className="min-h-48 border-0 p-6">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <Cloud
-                      className="text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                  </EmptyMedia>
-                  <EmptyTitle>Cloud Storage Empty</EmptyTitle>
-                  <EmptyDescription className="max-w-56">
-                    Upload files to your cloud storage to access them anywhere.
-                  </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setIsUploadDialogOpen(true)}
-                  >
-                    Upload Files
-                  </Button>
-                </EmptyContent>
-              </Empty>
-            </Card>
-          </div>
-        ) : null}
+        {documentState}
       </div>
       <UploadFilesDialog
         open={isUploadDialogOpen}
@@ -260,4 +265,4 @@ export function DocumentsPage({
       />
     </section>
   );
-}
+};

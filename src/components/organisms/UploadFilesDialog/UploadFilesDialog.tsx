@@ -1,7 +1,9 @@
-import { useRef, useState } from "react";
+/* eslint-disable max-lines */
 import { Upload } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useRef, useState } from "react";
+
 import { UploadFileRow } from "@/components/molecules/UploadFileRow";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +26,7 @@ interface UploadFilesDialogProps {
   ) => void | Promise<void>;
 }
 
-async function isAcceptedFile(file: File) {
+const isAcceptedFile = async (file: File) => {
   const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
   if (!ACCEPTED_EXTENSIONS.includes(extension)) {
     return false;
@@ -35,7 +37,7 @@ async function isAcceptedFile(file: File) {
     for (
       let offset = 0;
       offset <= header.length - PDF_SIGNATURE.length;
-      offset++
+      offset += 1
     ) {
       if (
         PDF_SIGNATURE.every(
@@ -114,13 +116,13 @@ async function isAcceptedFile(file: File) {
   }
 
   return requiredEntries.size === 0;
-}
+};
 
-export function UploadFilesDialog({
+export const UploadFilesDialog = ({
   open,
   onOpenChange,
   onAttachFiles,
-}: UploadFilesDialogProps) {
+}: UploadFilesDialogProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<Map<File, number>>(
@@ -132,6 +134,26 @@ export function UploadFilesDialog({
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState("");
   const [uploadError, setUploadError] = useState("");
+
+  const wait = async (duration: number) => {
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, duration);
+    });
+  };
+
+  const uploadOneFile = async (file: File, percentage = 5): Promise<void> => {
+    if (percentage > 100) {
+      return;
+    }
+
+    await wait(100);
+    setUploadProgress((currentProgress) => {
+      const nextProgress = new Map(currentProgress);
+      nextProgress.set(file, percentage);
+      return nextProgress;
+    });
+    await uploadOneFile(file, percentage + 10);
+  };
 
   const closeDialog = () => {
     onOpenChange(false);
@@ -178,18 +200,11 @@ export function UploadFilesDialog({
           });
         });
       } else {
-        for (const file of files) {
+        await files.reduce(async (previousUpload, file) => {
+          await previousUpload;
           setActiveFile(file);
-
-          for (let percentage = 5; percentage <= 100; percentage += 10) {
-            await new Promise((resolve) => window.setTimeout(resolve, 100));
-            setUploadProgress((currentProgress) => {
-              const nextProgress = new Map(currentProgress);
-              nextProgress.set(file, percentage);
-              return nextProgress;
-            });
-          }
-        }
+          await uploadOneFile(file);
+        }, Promise.resolve());
       }
 
       setUploadProgress((currentProgress) => {
@@ -214,22 +229,38 @@ export function UploadFilesDialog({
   const addFiles = async (files: FileList | File[]) => {
     const acceptedFiles: File[] = [];
     const rejectedFiles: string[] = [];
+    const validationResults = await Promise.all(
+      Array.from(files).map(async (file) => {
+        if (file.size > MAX_FILE_SIZE) {
+          return {
+            acceptedFile: null,
+            rejectedFile: `${file.name}: file must be 50 MB or smaller.`,
+          };
+        }
 
-    for (const file of Array.from(files)) {
-      if (file.size > MAX_FILE_SIZE) {
-        rejectedFiles.push(`${file.name}: file must be 50 MB or smaller.`);
-      } else {
         try {
           if (await isAcceptedFile(file)) {
-            acceptedFiles.push(file);
-          } else {
-            rejectedFiles.push(
-              `${file.name}: only valid PDF and DOCX files are supported.`,
-            );
+            return { acceptedFile: file, rejectedFile: null };
           }
+          return {
+            acceptedFile: null,
+            rejectedFile: `${file.name}: only valid PDF and DOCX files are supported.`,
+          };
         } catch {
-          rejectedFiles.push(`${file.name}: the file could not be read.`);
+          return {
+            acceptedFile: null,
+            rejectedFile: `${file.name}: the file could not be read.`,
+          };
         }
+      }),
+    );
+
+    for (const result of validationResults) {
+      if (result.acceptedFile) {
+        acceptedFiles.push(result.acceptedFile);
+      }
+      if (result.rejectedFile) {
+        rejectedFiles.push(result.rejectedFile);
       }
     }
 
@@ -246,7 +277,7 @@ export function UploadFilesDialog({
 
       if (newFiles.length > 0) {
         setSelectedFiles((currentFiles) => [...currentFiles, ...newFiles]);
-        void uploadFiles(newFiles);
+        await uploadFiles(newFiles);
       }
     }
 
@@ -311,11 +342,11 @@ export function UploadFilesDialog({
                 setIsDragging(false);
               }
             }}
-            onDrop={(event) => {
+            onDrop={async (event) => {
               event.preventDefault();
               setIsDragging(false);
               if (!isUploading) {
-                addFiles(event.dataTransfer.files);
+                await addFiles(event.dataTransfer.files);
               }
             }}
           >
@@ -333,10 +364,12 @@ export function UploadFilesDialog({
               multiple
               className="sr-only"
               disabled={isUploading}
-              onChange={(event) => {
-                if (event.currentTarget.files) {
-                  addFiles(event.currentTarget.files);
-                  event.currentTarget.value = "";
+              onChange={async (event) => {
+                const input = event.currentTarget;
+                if (input.files) {
+                  const selectedFileList = input.files;
+                  await addFiles(selectedFileList);
+                  input.value = "";
                 }
               }}
             />
@@ -412,4 +445,4 @@ export function UploadFilesDialog({
       </DialogContent>
     </Dialog>
   );
-}
+};
