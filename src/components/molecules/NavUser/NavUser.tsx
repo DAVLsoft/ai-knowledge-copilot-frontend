@@ -1,14 +1,8 @@
-import { useState } from "react";
 import { ChevronsUpDown, LogOut, X } from "lucide-react";
+import { useState } from "react";
 
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -16,19 +10,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { useSidebar } from "@/components/ui/sidebar-context";
 
-export function NavUser({
-  user,
-}: {
-  user: {
-    name: string;
-  };
-}) {
+export const NavUser = ({ user }: { user: { name: string } }) => {
   const { isMobile } = useSidebar();
   const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
 
@@ -46,7 +40,7 @@ export function NavUser({
               }
             >
               <Avatar className="size-8 rounded-lg">
-                <AvatarImage src="./avatar.png" alt="Avatar image" />
+                <AvatarImage src="/avatar.png" alt="Avatar image" />
               </Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium group-data-[collapsible=icon]:hidden">
@@ -112,4 +106,4 @@ export function NavUser({
       </Dialog>
     </>
   );
-}
+};

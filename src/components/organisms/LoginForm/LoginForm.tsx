@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
 import { loginUser } from "@/api/authAPI";
+import { Logo } from "@/components/atoms/Logo";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -112,11 +113,7 @@ export const LoginForm = () => {
   return (
     <Card className="flex flex-col gap-6">
       <CardHeader className="items-center gap-2">
-        <img
-          className="m-auto h-10 w-10 rounded-md"
-          src="/Logo.webp"
-          alt="Logo"
-        />
+        <Logo className="m-auto h-10 w-10 rounded-md" />
         <CardTitle className="text-center text-xl font-semibold">
           Welcome to DAVL SOFT
         </CardTitle>
