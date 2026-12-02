@@ -44,10 +44,13 @@ export const UploadFileRow = ({
     uploadDescription = uploadError;
   } else if (isActive) {
     attachmentState = "uploading";
-    uploadDescription = `Uploading progress... · ${formatFileSize(file.size)}`;
+    uploadDescription =
+      percentage === 0
+        ? `Starting upload... · ${formatFileSize(file.size)}`
+        : `Uploading progress... · ${percentage}% · ${formatFileSize(file.size)}`;
   } else if (percentage === 100) {
     attachmentState = "done";
-    uploadDescription = `Uploaded · ${formatFileSize(file.size)}`;
+    uploadDescription = `Ready to attach · ${formatFileSize(file.size)}`;
   }
 
   return (
@@ -76,7 +79,7 @@ export const UploadFileRow = ({
             aria-hidden="true"
             className="text-sm text-muted-foreground tabular-nums"
           >
-            {percentage}%
+            {isActive && percentage === 0 ? "…" : `${percentage}%`}
           </span>
         </AttachmentActions>
         <div
@@ -84,13 +87,19 @@ export const UploadFileRow = ({
           aria-label={`${file.name} upload progress`}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={percentage}
-          className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+          aria-valuenow={isActive && percentage === 0 ? undefined : percentage}
+          className="relative mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted"
         >
           <div
             className="h-full bg-foreground transition-[width] duration-300"
             style={{ width: `${percentage}%` }}
           />
+          {isActive && (
+            <div
+              aria-hidden="true"
+              className="upload-progress-indeterminate absolute inset-y-0 left-0 w-1/3 bg-primary"
+            />
+          )}
         </div>
       </Attachment>
     </li>

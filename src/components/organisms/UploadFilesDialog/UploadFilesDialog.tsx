@@ -2,7 +2,7 @@
 import { Upload } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { UploadFileRow } from "@/components/molecules/UploadFileRow";
+import { UploadFileRow } from "@/components/molecules/UploadFileRow/UploadFileRow";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ACCEPTED_EXTENSIONS = [".pdf", ".docx"];
 const PDF_SIGNATURE = [0x25, 0x50, 0x44, 0x46, 0x2d];
 const ZIP_END_OF_CENTRAL_DIRECTORY = 0x06054b50;
@@ -167,9 +167,9 @@ export const UploadFilesDialog = ({
     setIsDragging(false);
   };
 
-  const uploadFiles = async (files: File[]) => {
+  const uploadFiles = async (files: File[]): Promise<boolean> => {
     if (files.length === 0) {
-      return;
+      return false;
     }
 
     setError("");
@@ -215,6 +215,7 @@ export const UploadFilesDialog = ({
       setActiveFile(null);
       setIsUploading(false);
       setHasUploaded(true);
+      return true;
     } catch (uploadFailure) {
       setUploadError(
         uploadFailure instanceof Error
@@ -223,6 +224,7 @@ export const UploadFilesDialog = ({
       );
       setActiveFile(null);
       setIsUploading(false);
+      return false;
     }
   };
 
@@ -234,7 +236,7 @@ export const UploadFilesDialog = ({
         if (file.size > MAX_FILE_SIZE) {
           return {
             acceptedFile: null,
-            rejectedFile: `${file.name}: file must be 50 MB or smaller.`,
+            rejectedFile: `${file.name}: file must be 10 MB or smaller.`,
           };
         }
 
@@ -277,16 +279,39 @@ export const UploadFilesDialog = ({
 
       if (newFiles.length > 0) {
         setSelectedFiles((currentFiles) => [...currentFiles, ...newFiles]);
-        await uploadFiles(newFiles);
+        setUploadProgress((currentProgress) => {
+          const nextProgress = new Map(currentProgress);
+          newFiles.forEach((file) => nextProgress.set(file, 100));
+          return nextProgress;
+        });
+        setHasUploaded(true);
+        setUploadError("");
       }
     }
 
     setError(rejectedFiles.join(" "));
   };
 
-  const handleAttach = () => {
-    closeDialog();
+  const handleAttach = async () => {
+    const uploaded = await uploadFiles(selectedFiles);
+    if (uploaded) {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 500);
+      });
+      closeDialog();
+    }
   };
+
+  let selectedFilesStatus = `${selectedFiles.length} ${
+    selectedFiles.length === 1 ? "file" : "files"
+  } waiting to upload`;
+  if (isUploading) {
+    selectedFilesStatus = `Uploading ${
+      selectedFiles.length === 1 ? "file" : "files"
+    }...`;
+  } else if (hasUploaded) {
+    selectedFilesStatus = "All files are ready to attach";
+  }
 
   return (
     <Dialog
@@ -355,7 +380,7 @@ export const UploadFilesDialog = ({
             </div>
             <p className="font-medium">Drag and drop files here</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              PDF or DOCX (max. 50 MB each)
+              PDF or DOCX (max. 10 MB each)
             </p>
             <input
               ref={inputRef}
@@ -392,13 +417,7 @@ export const UploadFilesDialog = ({
         <div className="flex flex-col items-center px-10">
           {selectedFiles.length > 0 && (
             <>
-              <span className="">
-                {hasUploaded
-                  ? "All files are uploaded"
-                  : `${selectedFiles.length} ${
-                      selectedFiles.length === 1 ? "file" : "files"
-                    } waiting to upload`}
-              </span>
+              <span className="">{selectedFilesStatus}</span>
               <ul
                 aria-label="Selected files"
                 className="upload-file-list mt-2.25 max-h-48 w-full space-y-3 overflow-y-auto"
@@ -411,13 +430,24 @@ export const UploadFilesDialog = ({
                     isActive={activeFile === file}
                     isUploading={isUploading}
                     uploadError={uploadError}
-                    onRemove={() =>
-                      setSelectedFiles((currentFiles) =>
-                        currentFiles.filter(
-                          (currentFile) => currentFile !== file,
-                        ),
-                      )
-                    }
+                    onRemove={() => {
+                      const remainingFiles = selectedFiles.filter(
+                        (currentFile) => currentFile !== file,
+                      );
+                      setSelectedFiles(remainingFiles);
+                      setUploadProgress((currentProgress) => {
+                        const nextProgress = new Map(currentProgress);
+                        nextProgress.delete(file);
+                        return nextProgress;
+                      });
+                      setHasUploaded(
+                        remainingFiles.length > 0 &&
+                          remainingFiles.every(
+                            (remainingFile) =>
+                              uploadProgress.get(remainingFile) === 100,
+                          ),
+                      );
+                    }}
                   />
                 ))}
               </ul>
@@ -436,7 +466,7 @@ export const UploadFilesDialog = ({
           </Button>
           <Button
             type="button"
-            disabled={selectedFiles.length === 0 || isUploading || !hasUploaded}
+            disabled={selectedFiles.length === 0 || isUploading}
             onClick={handleAttach}
           >
             {`Attach ${selectedFiles.length > 1 ? "files" : "file"}`}
