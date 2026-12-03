@@ -1,7 +1,10 @@
+/* eslint-disable max-lines */
 import { cn } from "cn";
 import { CircleHelp, Cloud, Filter, Plus, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useParams } from "react-router-dom";
 
+import { getWorkspaceDocuments, uploadDocument } from "@/api/documentsApi";
 import { UploadFilesDialog } from "@/components/organisms/UploadFilesDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,42 +43,174 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { WorkspaceDocument } from "@/types/workspaceDocument";
 
 export interface DocumentItem {
-  id: number;
+  id: string;
   filename: string;
   format: string;
   date: string;
   status: string;
 }
 
+const mapWorkspaceDocument = (document: WorkspaceDocument): DocumentItem => {
+  let status = "Processing";
+  if (document.status === "processed") {
+    status = "Ready";
+  } else if (document.status === "failed") {
+    status = "Error";
+  }
+
+  const extension = document.filename.split(".").pop();
+  const createdAt = new Date(document.created_at);
+
+  return {
+    id: document.id,
+    filename: document.filename,
+    format: extension ? extension.toUpperCase() : "FILE",
+    date: Number.isNaN(createdAt.getTime())
+      ? ""
+      : createdAt.toLocaleDateString(),
+    status,
+  };
+};
+
 interface DocumentsPageProps {
   documents?: DocumentItem[];
   isLoading?: boolean;
-  onAttachFiles?: (
+  handleAttachFiles?: (
     files: File[],
     onProgress: (file: File, percentage: number) => void,
   ) => void | Promise<void>;
 }
 
 export const DocumentsPage = ({
-  documents = [],
-  isLoading = false,
-  onAttachFiles,
+  documents,
+  isLoading,
+  handleAttachFiles,
 }: DocumentsPageProps) => {
+  const { workspaceId } = useParams<{ workspaceId: string }>();
+  const [backendDocuments, setBackendDocuments] = useState<DocumentItem[]>([]);
+  const [isLoadingBackend, setIsLoadingBackend] = useState(
+    documents === undefined,
+  );
+  const [documentError, setDocumentError] = useState("");
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [activeErrorDocumentId, setActiveErrorDocumentId] = useState<
-    number | null
+    string | null
   >(null);
+  const displayedDocuments = documents ?? backendDocuments;
+  const displayedLoading = isLoading ?? isLoadingBackend;
+  const hasPendingDocuments =
+    documents === undefined &&
+    backendDocuments.some((document) => document.status === "Processing");
   let documentState: ReactNode = null;
 
-  if (isLoading) {
+  useEffect(() => {
+    if (!workspaceId || documents !== undefined) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    getWorkspaceDocuments(workspaceId)
+      .then((response) => {
+        if (!cancelled) {
+          setBackendDocuments(response.map(mapWorkspaceDocument));
+          setDocumentError("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setDocumentError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load documents.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingBackend(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [documents, workspaceId]);
+
+  const refreshDocuments = useCallback(async () => {
+    if (!workspaceId || documents !== undefined) return;
+
+    try {
+      const response = await getWorkspaceDocuments(workspaceId);
+      setBackendDocuments(response.map(mapWorkspaceDocument));
+      setDocumentError("");
+    } catch (error) {
+      setDocumentError(
+        error instanceof Error ? error.message : "Unable to refresh documents.",
+      );
+    }
+  }, [documents, workspaceId]);
+
+  useEffect(() => {
+    if (!hasPendingDocuments) {
+      return undefined;
+    }
+
+    const intervalId = window.setInterval(() => {
+      refreshDocuments().catch(() => undefined);
+    }, 2000);
+
+    return () => window.clearInterval(intervalId);
+  }, [hasPendingDocuments, refreshDocuments]);
+
+  const attachFiles = async (
+    files: File[],
+    onProgress: (file: File, percentage: number) => void,
+  ) => {
+    if (handleAttachFiles) {
+      await handleAttachFiles(files, onProgress);
+      await refreshDocuments();
+      return;
+    }
+
+    if (!workspaceId) {
+      throw new Error("Workspace is not ready yet. Please try again.");
+    }
+
+    const uploaded = await files.reduce<Promise<WorkspaceDocument[]>>(
+      async (previousUploads, file) => {
+        const uploadedDocuments = await previousUploads;
+        const document = await uploadDocument(workspaceId, file, (percentage) =>
+          onProgress(file, percentage),
+        );
+        const nextDocuments = [...uploadedDocuments, document];
+        setBackendDocuments((currentDocuments) => {
+          const byId = new Map(
+            currentDocuments.map((currentDocument) => [
+              currentDocument.id,
+              currentDocument,
+            ]),
+          );
+          byId.set(document.id, mapWorkspaceDocument(document));
+          return Array.from(byId.values());
+        });
+        return nextDocuments;
+      },
+      Promise.resolve([]),
+    );
+
+    if (uploaded.length > 0) {
+      await refreshDocuments();
+    }
+  };
+
+  if (displayedLoading) {
     documentState = (
       <div className="flex flex-1 items-center justify-center">
         Loading documents...
       </div>
     );
-  } else if (documents.length === 0) {
+  } else if (displayedDocuments.length === 0) {
     documentState = (
       <div className="flex flex-1 items-center justify-center py-8">
         <Card className="mx-auto w-full max-w-109.5 border border-dashed shadow-none ring-0">
@@ -121,6 +256,11 @@ export const DocumentsPage = ({
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 bg-muted/40 px-10 py-6">
         <div className="relative">
+          {documentError && (
+            <p role="alert" className="mb-3 text-sm text-destructive">
+              {documentError}
+            </p>
+          )}
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -140,8 +280,8 @@ export const DocumentsPage = ({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!isLoading &&
-                documents.map((document) => (
+              {!displayedLoading &&
+                displayedDocuments.map((document) => (
                   <TableRow key={document.id}>
                     <TableCell>{document.filename}</TableCell>
                     <TableCell>{document.format}</TableCell>
@@ -261,7 +401,7 @@ export const DocumentsPage = ({
       <UploadFilesDialog
         open={isUploadDialogOpen}
         onOpenChange={setIsUploadDialogOpen}
-        onAttachFiles={onAttachFiles}
+        onAttachFiles={attachFiles}
       />
     </section>
   );

@@ -11,6 +11,7 @@ import { WorkspaceTemplate } from "@/components/templates/WorkspaceTemplate";
 import { ROUTES } from "@/constants/routes";
 import { GuestRoute } from "@/routes/GuestRoute";
 import { ProtectedRoute } from "@/routes/ProtectedRoute";
+import { WorkspaceDocumentsRedirect } from "@/routes/WorkspaceDocumentsRedirect";
 import { useAuthStore } from "@/stores/authStore";
 
 export const App = () => {
@@ -56,7 +57,14 @@ export const App = () => {
 
       <Route element={<ProtectedRoute />}>
         <Route element={<WorkspaceTemplate />}>
-          <Route path={ROUTES.documents} element={<DocumentsPage />} />
+          <Route
+            path={ROUTES.documents}
+            element={<WorkspaceDocumentsRedirect />}
+          />
+          <Route
+            path={ROUTES.workspaceDocumentsPattern}
+            element={<DocumentsPage />}
+          />
         </Route>
       </Route>
 
