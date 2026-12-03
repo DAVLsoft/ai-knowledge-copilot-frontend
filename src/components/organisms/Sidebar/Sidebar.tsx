@@ -1,6 +1,6 @@
 import { Pin, History, PencilLine, File, BookOpen } from "lucide-react";
 import * as React from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { Logo } from "@/components/atoms/Logo";
 import { Navigation } from "@/components/molecules/Navigation";
@@ -100,6 +100,13 @@ const data = {
 export const AppSidebar = ({
   ...props
 }: React.ComponentProps<typeof Sidebar>) => {
+  const { workspaceId } = useParams<{ workspaceId: string }>();
+  const navItems = data.navMain.map((item) =>
+    item.title === "Documents" && workspaceId
+      ? { ...item, url: ROUTES.workspaceDocuments(workspaceId) }
+      : item,
+  );
+
   return (
     <Sidebar className="py-6" {...props}>
       <SidebarHeader className="flex flex-row justify-between group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-center">
@@ -119,7 +126,7 @@ export const AppSidebar = ({
         <SidebarTrigger className="group-data-[collapsible=icon]:hidden" />
       </SidebarHeader>
       <SidebarContent>
-        <Navigation items={data.navMain} />
+        <Navigation items={navItems} />
       </SidebarContent>
       <SidebarFooter className="gap-4">
         <Theme />

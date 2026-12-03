@@ -1,0 +1,1 @@
+export { WorkspaceDocumentsRedirect } from "./WorkspaceDocumentsRedirect";

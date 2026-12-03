@@ -1,16 +1,10 @@
 /* eslint-disable max-lines */
 import { cn } from "cn";
 import { CircleHelp, Cloud, Filter, Plus, X } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useParams } from "react-router-dom";
 
 import { getWorkspaceDocuments, uploadDocument } from "@/api/documentsApi";
-import { createWorkspace, getWorkspaces } from "@/api/workspacesApi";
 import { UploadFilesDialog } from "@/components/organisms/UploadFilesDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -95,7 +89,7 @@ export const DocumentsPage = ({
   isLoading,
   handleAttachFiles,
 }: DocumentsPageProps) => {
-  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const { workspaceId } = useParams<{ workspaceId: string }>();
   const [backendDocuments, setBackendDocuments] = useState<DocumentItem[]>([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(
     documents === undefined,
@@ -105,48 +99,12 @@ export const DocumentsPage = ({
   const [activeErrorDocumentId, setActiveErrorDocumentId] = useState<
     string | null
   >(null);
-  const workspaceRequest = useRef<Promise<string> | null>(null);
   const displayedDocuments = documents ?? backendDocuments;
   const displayedLoading = isLoading ?? isLoadingBackend;
   const hasPendingDocuments =
     documents === undefined &&
     backendDocuments.some((document) => document.status === "Processing");
   let documentState: ReactNode = null;
-
-  useEffect(() => {
-    if (documents !== undefined) {
-      return undefined;
-    }
-
-    workspaceRequest.current ??= getWorkspaces().then(async (workspaces) => {
-      if (workspaces.length > 0) {
-        return workspaces[0].id;
-      }
-
-      const workspace = await createWorkspace("My Workspace");
-      return workspace.id;
-    });
-
-    let cancelled = false;
-    workspaceRequest.current
-      .then((id) => {
-        if (!cancelled) setWorkspaceId(id);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setDocumentError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load workspace.",
-          );
-          setIsLoadingBackend(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [documents]);
 
   useEffect(() => {
     if (!workspaceId || documents !== undefined) {
