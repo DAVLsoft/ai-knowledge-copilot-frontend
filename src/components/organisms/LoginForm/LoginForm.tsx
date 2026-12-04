@@ -1,10 +1,11 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { type SubmitHandler, useForm } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
 import { loginUser } from "@/api/authAPI";
+import { broadcastLogin } from "@/api/authSync";
 import { Logo } from "@/components/atoms/Logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +29,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
-import fieldValidation from "@/constants/fieldValidaiton";
+import fieldValidation from "@/constants/fieldValidation";
 import { ROUTES } from "@/constants/routes";
 import { useAuthStore } from "@/stores/authStore";
 
@@ -51,34 +52,30 @@ export const LoginForm = () => {
     },
   });
 
-  const navigate = useNavigate();
-
   const onSubmit: SubmitHandler<LoginFormValues> = async (data) => {
     try {
       const { username, password } = data;
       const response = await loginUser(username, password);
 
-      useAuthStore.getState().setAccessToken(response.access_token);
+      useAuthStore
+        .getState()
+        .setAccessToken(response.access_token, response.expires_in);
       useAuthStore.getState().setUser(response.user);
       useAuthStore.getState().setStatus("authenticated");
+
+      broadcastLogin(
+        response.user,
+        response.access_token,
+
+        useAuthStore.getState().accessTokenExpiresAt,
+      );
 
       toast.add({
         title: "Successfully logged in!",
         type: "success",
       });
-
-      navigate(ROUTES.documents, { replace: true });
     } catch (error) {
       if (error instanceof ApiError) {
-        if (error.status === 409) {
-          setError("root", {
-            message:
-              error.message ||
-              "This operation conflicts with the current account state.",
-          });
-          return;
-        }
-
         const formFields = new Set<keyof LoginFormValues>([
           "username",
           "password",
@@ -197,7 +194,10 @@ export const LoginForm = () => {
               )}
               <FieldDescription className="text-center">
                 Don&apos;t have an account?{" "}
-                <Link to="/register" className="font-medium text-foreground">
+                <Link
+                  to={ROUTES.register}
+                  className="font-medium text-foreground"
+                >
                   Create account
                 </Link>
               </FieldDescription>

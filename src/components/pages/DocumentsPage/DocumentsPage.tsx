@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import axios from "axios";
 import { cn } from "cn";
 import { CircleHelp, Cloud, Filter, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -111,56 +112,73 @@ export const DocumentsPage = ({
       return undefined;
     }
 
-    let cancelled = false;
-    getWorkspaceDocuments(workspaceId)
+    const controller = new AbortController();
+
+    getWorkspaceDocuments(workspaceId, controller.signal)
       .then((response) => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setBackendDocuments(response.map(mapWorkspaceDocument));
           setDocumentError("");
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
-          setDocumentError(
-            error instanceof Error
-              ? error.message
-              : "Unable to load documents.",
-          );
+        if (controller.signal.aborted || axios.isCancel(error)) {
+          return;
         }
+
+        setDocumentError(
+          error instanceof Error ? error.message : "Unable to load documents.",
+        );
       })
       .finally(() => {
-        if (!cancelled) setIsLoadingBackend(false);
+        if (!controller.signal.aborted) setIsLoadingBackend(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [documents, workspaceId]);
 
-  const refreshDocuments = useCallback(async () => {
-    if (!workspaceId || documents !== undefined) return;
+  const refreshDocuments = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!workspaceId || documents !== undefined) return;
 
-    try {
-      const response = await getWorkspaceDocuments(workspaceId);
-      setBackendDocuments(response.map(mapWorkspaceDocument));
-      setDocumentError("");
-    } catch (error) {
-      setDocumentError(
-        error instanceof Error ? error.message : "Unable to refresh documents.",
-      );
-    }
-  }, [documents, workspaceId]);
+      try {
+        const response = await getWorkspaceDocuments(workspaceId, signal);
+        if (signal?.aborted) return;
+
+        setBackendDocuments(response.map(mapWorkspaceDocument));
+        setDocumentError("");
+      } catch (error) {
+        if (signal?.aborted || axios.isCancel(error)) return;
+
+        setDocumentError(
+          error instanceof Error
+            ? error.message
+            : "Unable to refresh documents.",
+        );
+      }
+    },
+    [documents, workspaceId],
+  );
 
   useEffect(() => {
     if (!hasPendingDocuments) {
       return undefined;
     }
 
+    let activeController: AbortController | null = null;
+
     const intervalId = window.setInterval(() => {
-      refreshDocuments().catch(() => undefined);
+      activeController?.abort();
+      activeController = new AbortController();
+      refreshDocuments(activeController.signal).catch(() => undefined);
     }, 2000);
 
-    return () => window.clearInterval(intervalId);
+    return () => {
+      window.clearInterval(intervalId);
+      activeController?.abort();
+    };
   }, [hasPendingDocuments, refreshDocuments]);
 
   const attachFiles = async (

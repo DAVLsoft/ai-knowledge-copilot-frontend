@@ -28,7 +28,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
-import fieldValidation from "@/constants/fieldValidaiton";
+import fieldValidation from "@/constants/fieldValidation";
 import { ROUTES } from "@/constants/routes";
 
 type RegisterFormValues = {

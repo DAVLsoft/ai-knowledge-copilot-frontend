@@ -1,10 +1,12 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 
 import { Spinner } from "@/components/ui/spinner";
+import { ROUTES } from "@/constants/routes";
 import { useAuthStore } from "@/stores/authStore";
 
 export const ProtectedRoute = () => {
   const status = useAuthStore((state) => state.status);
+  const location = useLocation();
 
   if (status === "loading") {
     return (
@@ -14,7 +16,8 @@ export const ProtectedRoute = () => {
     );
   }
 
-  if (status === "unauthenticated") return <Navigate to="/login" replace />;
+  if (status === "unauthenticated")
+    return <Navigate to={ROUTES.login} state={{ from: location }} replace />;
 
   return <Outlet />;
 };
