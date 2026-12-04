@@ -8,8 +8,12 @@ const getToastTitle = (error: ApiError) => {
     return "Session expired";
   }
 
-  if (error.status === 500) {
+  if (error.status !== null && error.status >= 500) {
     return "Server error";
+  }
+
+  if (error.status === 429) {
+    return "Too many requests";
   }
 
   if (error.status === 403) {
