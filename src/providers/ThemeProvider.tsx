@@ -24,6 +24,7 @@ export const ThemeProvider = ({
 
     return storedTheme === "light" ||
       storedTheme === "dark" ||
+      storedTheme === "gray" ||
       storedTheme === "system"
       ? storedTheme
       : defaultTheme;
@@ -37,6 +38,7 @@ export const ThemeProvider = ({
       const applySystemTheme = () => {
         root.classList.toggle("dark", mediaQuery.matches);
         root.classList.toggle("light", !mediaQuery.matches);
+        root.classList.remove("gray");
       };
 
       applySystemTheme();
@@ -47,6 +49,7 @@ export const ThemeProvider = ({
 
     root.classList.toggle("dark", theme === "dark");
     root.classList.toggle("light", theme === "light");
+    root.classList.toggle("gray", theme === "gray");
     return undefined;
   }, [theme]);
 
