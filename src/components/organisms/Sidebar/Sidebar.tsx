@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { Logo } from "@/components/atoms/Logo";
 import { Navigation } from "@/components/molecules/Navigation";
 import { NavUser } from "@/components/molecules/NavUser";
-import { Theme } from "@/components/molecules/Theme";
+import { ThemeSwitcher } from "@/components/molecules/ThemeSwitcher";
 import {
   Sidebar,
   SidebarContent,
@@ -108,13 +108,14 @@ export const AppSidebar = ({
   );
 
   return (
-    <Sidebar className="py-6" {...props}>
+    <Sidebar className="bg-sidebar py-6" {...props}>
       <SidebarHeader className="flex flex-row justify-between group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-center">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
               render={<Link to="/" aria-label="DAVLsoft" />}
               className="group-data-[collapsible=icon]:p-0!"
+              tooltip="Open the sidebar"
             >
               <Logo className="shrink-0" />
               <span className="text-base font-semibold group-data-[collapsible=icon]:hidden">
@@ -129,7 +130,7 @@ export const AppSidebar = ({
         <Navigation items={navItems} />
       </SidebarContent>
       <SidebarFooter className="gap-4">
-        <Theme />
+        <ThemeSwitcher />
         <NavUser user={data.user} />
       </SidebarFooter>
       <SidebarRail />

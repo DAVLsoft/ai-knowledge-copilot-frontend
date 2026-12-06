@@ -10,7 +10,9 @@ export const WorkspaceTemplate = () => {
       <SidebarProvider>
         <AppSidebar collapsible="icon" />
         <SidebarInset>
-          <Outlet />
+          <main className="gray:bg-[image:var(--muted-gradient)]">
+            <Outlet />
+          </main>
         </SidebarInset>
       </SidebarProvider>
     </ThemeProvider>
