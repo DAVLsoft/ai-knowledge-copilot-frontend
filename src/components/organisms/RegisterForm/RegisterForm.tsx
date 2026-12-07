@@ -28,7 +28,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
-import fieldValidation from "@/constants/fieldValidaiton";
+import fieldValidation from "@/constants/fieldValidation";
 import { ROUTES } from "@/constants/routes";
 
 type RegisterFormValues = {
@@ -168,7 +168,7 @@ export const RegisterForm = () => {
               <div className="flex items-center">
                 <FieldLabel htmlFor="password">Password</FieldLabel>
               </div>
-              <InputGroup>
+              <InputGroup className="overflow-hidden bg-background! main:border-border">
                 <InputGroupInput
                   id="password"
                   type={showPassword ? "text" : "password"}
@@ -185,6 +185,7 @@ export const RegisterForm = () => {
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-controls="password"
                   onClick={() => setShowPassword(!showPassword)}
+                  className="h-full main:rounded-none main:border-none main:bg-chart-5"
                 >
                   {showPassword ? (
                     <EyeOff aria-hidden="true" className="text-foreground" />
@@ -200,7 +201,11 @@ export const RegisterForm = () => {
               )}
             </Field>
             <Field>
-              <Button type="submit" disabled={isSubmitting}>
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className="main:border-ring main:bg-[image:var(--primary-gradient)] main:hover:brightness-95"
+              >
                 {isSubmitting ? "Creating..." : "Create account"}
               </Button>
               {errors.root && (
