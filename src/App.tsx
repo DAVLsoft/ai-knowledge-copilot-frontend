@@ -43,9 +43,18 @@ const fetchCurrentUserWithRetry = async (): Promise<User> => {
 const bootstrapAuth = async (): Promise<BootstrapResult> => {
   try {
     await refreshAccessToken(BOOTSTRAP_REFRESH_TIMEOUT_MS);
-  } catch {
-    // No valid refresh session (or backend unreachable before any session is known).
-    return { kind: "unauthenticated" };
+  } catch (error) {
+    if (isAuthFailure(error)) {
+      return { kind: "unauthenticated" };
+    }
+
+    return {
+      kind: "transient-error",
+      message:
+        error instanceof Error
+          ? error.message
+          : "Unable to restore your session. Please try again.",
+    };
   }
 
   try {
@@ -104,10 +113,13 @@ export const App = () => {
         setBootstrapError(null);
         logout();
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!cancelled) {
-          setBootstrapError(null);
-          logout();
+          setBootstrapError(
+            error instanceof Error
+              ? error.message
+              : "Unable to restore your session. Please try again.",
+          );
         }
       });
 
