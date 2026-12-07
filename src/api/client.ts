@@ -1,48 +1,42 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 
 import { ApiError, normalizeApiError } from "@/api/apiError";
+import {
+  apiBaseURL,
+  apiDefaultHeaders,
+  apiWithCredentials,
+  isTokenExpiringSoon,
+  refreshAccessTokenOnce,
+  toApiError,
+} from "@/api/authRefresh";
+import { broadcastLogout } from "@/api/authSync";
 import { useAuthStore } from "@/stores/authStore";
+
+export { refreshAccessTokenOnce };
 
 declare module "axios" {
   interface AxiosRequestConfig {
     requiresAuth?: boolean;
+    skipAuthRefresh?: boolean;
+    _authToken?: string;
     _hadAuthToken?: boolean;
+    _retry?: boolean;
   }
 
   interface InternalAxiosRequestConfig {
     requiresAuth?: boolean;
+    skipAuthRefresh?: boolean;
+    _authToken?: string;
     _hadAuthToken?: boolean;
+    _retry?: boolean;
   }
 }
 
-// In development, use the Vite proxy to avoid browser CORS restrictions.
-// Set VITE_API_URL to an absolute HTTP(S) backend URL for deployments.
-
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
-const baseURL = (() => {
-  if (!configuredApiUrl) return "/api/v1";
-
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-    const url = new URL(configuredApiUrl);
-
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw new Error();
-    }
-
-    return url.toString().replace(/\/$/u, "");
-  } catch {
-    throw new Error("VITE_API_URL must be an absolute HTTP(S) URL.");
-  }
-})();
-
 export const api = axios.create({
-  baseURL,
+  baseURL: apiBaseURL,
   timeout: 15_000,
-  // Bearer-token auth does not require cookies. Enable this explicitly only
-  // When a future backend uses cookie-based authentication.
-  withCredentials: import.meta.env.VITE_API_WITH_CREDENTIALS === "true",
+  withCredentials: apiWithCredentials,
+  headers: apiDefaultHeaders,
 });
 
 const emitApiError = (error: ApiError) => {
@@ -51,14 +45,111 @@ const emitApiError = (error: ApiError) => {
   );
 };
 
-api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  if (config.requiresAuth === false) return config;
+const handleSessionExpired = (): ApiError => {
+  const sessionError = new ApiError(
+    401,
+    "AUTH_SESSION_EXPIRED",
+    "Your session has expired. Please log in again.",
+  );
+
+  if (useAuthStore.getState().status === "authenticated") {
+    useAuthStore.getState().logout();
+    broadcastLogout();
+    emitApiError(sessionError);
+  }
+
+  return sessionError;
+};
+
+const isAuthRejection = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 401 || error.status === 403);
+
+const handleUnauthorizedResponse = async (
+  originalRequest: InternalAxiosRequestConfig,
+  apiError: ApiError,
+) => {
+  // Ignore late 401s from in-flight requests after explicit logout.
+  if (useAuthStore.getState().status !== "authenticated") {
+    return Promise.reject(apiError);
+  }
+
+  if (originalRequest._retry) {
+    return Promise.reject(handleSessionExpired());
+  }
+
+  originalRequest._retry = true;
+
+  try {
+    await refreshAccessTokenOnce({ failedToken: originalRequest._authToken });
+  } catch (refreshError) {
+    if (
+      refreshError instanceof ApiError &&
+      refreshError.code === "AUTH_LOGGED_OUT"
+    ) {
+      return Promise.reject(refreshError);
+    }
+
+    if (isAuthRejection(refreshError)) {
+      return Promise.reject(handleSessionExpired());
+    }
+
+    // Transient network/5xx failure during refresh: keep session alive and report error.
+    const normalizedError = toApiError(refreshError);
+    emitApiError(normalizedError);
+    return Promise.reject(normalizedError);
+  }
+
+  if (useAuthStore.getState().status !== "authenticated") {
+    return Promise.reject(apiError);
+  }
+
+  // Retry outside refresh try/catch so non-401 retry failures propagate normally.
+  return api(originalRequest);
+};
+
+api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  if (config.requiresAuth === false) {
+    config.headers.delete("Authorization");
+    config._hadAuthToken = false;
+    config._authToken = undefined;
+    return config;
+  }
+
+  const store = useAuthStore.getState();
+
+  if (
+    !config.skipAuthRefresh &&
+    !config._retry &&
+    store.status === "authenticated" &&
+    isTokenExpiringSoon()
+  ) {
+    try {
+      await refreshAccessTokenOnce({
+        failedToken: store.accessToken ?? undefined,
+      });
+    } catch (refreshError) {
+      if (
+        refreshError instanceof ApiError &&
+        refreshError.code === "AUTH_LOGGED_OUT"
+      ) {
+        return Promise.reject(refreshError);
+      }
+
+      if (isAuthRejection(refreshError)) {
+        return Promise.reject(handleSessionExpired());
+      }
+    }
+  }
 
   const token = useAuthStore.getState().accessToken;
-
   if (token) {
     config.headers.set("Authorization", `Bearer ${token}`);
+    config._authToken = token;
     config._hadAuthToken = true;
+  } else {
+    config.headers.delete("Authorization");
+    config._authToken = undefined;
+    config._hadAuthToken = false;
   }
 
   return config;
@@ -67,19 +158,15 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 api.interceptors.response.use(
   (response) => response,
   async (error: unknown) => {
-    if (axios.isCancel(error)) return Promise.reject(error);
+    if (axios.isCancel(error) || error instanceof ApiError) {
+      return Promise.reject(error);
+    }
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
     if (!axios.isAxiosError(error)) return Promise.reject(error);
 
     if (!error.response) {
-      const apiError = new ApiError(
-        null,
-        "NETWORK_ERROR",
-        "Failed to connect to the server. Check your connection.",
-      );
-
+      const apiError = toApiError(error);
       emitApiError(apiError);
-
       return Promise.reject(apiError);
     }
 
@@ -87,26 +174,23 @@ api.interceptors.response.use(
       error.response.status,
       error.response.data,
     );
-    const hadToken = error.config?._hadAuthToken === true;
-
-    if (apiError.status === 401 && hadToken) {
-      const sessionError = new ApiError(
-        401,
-        "AUTH_SESSION_EXPIRED",
-        "Your session has expired. Please log in again.",
-      );
-
-      useAuthStore.getState().logout();
-      emitApiError(sessionError);
-
-      return Promise.reject(sessionError);
-    }
+    const originalRequest = error.config;
 
     if (
+      apiError.status === 401 &&
+      originalRequest?._hadAuthToken === true &&
+      originalRequest.skipAuthRefresh !== true
+    ) {
+      return handleUnauthorizedResponse(originalRequest, apiError);
+    }
+
+    const shouldToast =
       apiError.status === 403 ||
       apiError.status === 404 ||
-      (apiError.status !== null && apiError.status >= 500)
-    ) {
+      (apiError.status === 429 && originalRequest?.requiresAuth !== false) ||
+      (apiError.status !== null && apiError.status >= 500);
+
+    if (shouldToast) {
       emitApiError(apiError);
     }
 

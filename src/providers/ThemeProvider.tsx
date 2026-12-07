@@ -1,12 +1,17 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 
-import { ThemeProviderContext, type Theme } from "@/providers/theme-context";
+import {
+  isTheme,
+  ThemeProviderContext,
+  type Theme,
+} from "@/providers/theme-context";
 
 type ThemeProviderProps = {
   children: ReactNode;
@@ -14,45 +19,49 @@ type ThemeProviderProps = {
   storageKey?: string;
 };
 
+const readStoredTheme = (storageKey: string, fallback: Theme): Theme => {
+  try {
+    const storedTheme = window.localStorage.getItem(storageKey);
+    return isTheme(storedTheme) ? storedTheme : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 export const ThemeProvider = ({
   children,
-  defaultTheme = "system",
+  defaultTheme = "main",
   storageKey = "vite-ui-theme",
 }: ThemeProviderProps) => {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    const storedTheme = window.localStorage.getItem(storageKey);
+  const [theme, setThemeState] = useState<Theme>(() =>
+    readStoredTheme(storageKey, defaultTheme),
+  );
 
-    return storedTheme === "light" ||
-      storedTheme === "dark" ||
-      storedTheme === "system"
-      ? storedTheme
-      : defaultTheme;
-  });
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = window.document.documentElement;
-
-    if (theme === "system") {
-      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      const applySystemTheme = () => {
-        root.classList.toggle("dark", mediaQuery.matches);
-        root.classList.toggle("light", !mediaQuery.matches);
-      };
-
-      applySystemTheme();
-      mediaQuery.addEventListener("change", applySystemTheme);
-
-      return () => mediaQuery.removeEventListener("change", applySystemTheme);
-    }
 
     root.classList.toggle("dark", theme === "dark");
     root.classList.toggle("light", theme === "light");
-    return undefined;
+    root.classList.toggle("main", theme === "main");
   }, [theme]);
+
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== storageKey) return;
+      setThemeState(isTheme(event.newValue) ? event.newValue : defaultTheme);
+    };
+
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [defaultTheme, storageKey]);
 
   const setTheme = useCallback(
     (nextTheme: Theme) => {
-      window.localStorage.setItem(storageKey, nextTheme);
+      try {
+        window.localStorage.setItem(storageKey, nextTheme);
+      } catch {
+        // Ignore storage write failures (e.g., restricted/private contexts).
+      }
       setThemeState(nextTheme);
     },
     [storageKey],
