@@ -1,5 +1,43 @@
+import { ApiError } from "@/api/apiError";
 import { api } from "@/api/client";
 import type { WorkspaceDocument } from "@/types/workspaceDocument";
+
+const isWorkspaceDocument = (value: unknown): value is WorkspaceDocument => {
+  if (typeof value !== "object" || value === null) return false;
+
+  const document = value as Record<string, unknown>;
+  return (
+    typeof document.id === "string" &&
+    typeof document.workspace_id === "string" &&
+    typeof document.filename === "string" &&
+    (document.status === "pending" ||
+      document.status === "processed" ||
+      document.status === "failed") &&
+    (typeof document.failure_reason === "string" ||
+      document.failure_reason === null) &&
+    typeof document.created_at === "string" &&
+    typeof document.updated_at === "string"
+  );
+};
+
+const parseWorkspaceDocuments = (payload: unknown): WorkspaceDocument[] => {
+  if (Array.isArray(payload)) {
+    if (payload.every(isWorkspaceDocument)) return payload;
+  } else if (typeof payload === "object" && payload !== null) {
+    const response = payload as Record<string, unknown>;
+    for (const key of ["documents", "items", "results", "data"]) {
+      if (key in response) {
+        return parseWorkspaceDocuments(response[key]);
+      }
+    }
+  }
+
+  throw new ApiError(
+    null,
+    "INVALID_DOCUMENTS_RESPONSE",
+    "The server returned documents in an unsupported format.",
+  );
+};
 
 export const uploadDocument = async (
   workspaceId: string,
@@ -33,10 +71,10 @@ export const getWorkspaceDocuments = async (
   workspaceId: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceDocument[]> => {
-  const { data } = await api.get<WorkspaceDocument[]>(
+  const { data } = await api.get<unknown>(
     `/workspaces/${workspaceId}/documents`,
     { signal },
   );
 
-  return data;
+  return parseWorkspaceDocuments(data);
 };

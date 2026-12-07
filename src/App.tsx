@@ -185,7 +185,11 @@ export const App = () => {
             path={ROUTES.workspaceDocumentsPattern}
             element={<DocumentsPage />}
           />
-          <Route path={ROUTES.chat} element={<NewChatPage />} />
+          <Route
+            path={ROUTES.chat}
+            element={<WorkspaceDocumentsRedirect destination="chat" />}
+          />
+          <Route path={ROUTES.workspaceChatPattern} element={<NewChatPage />} />
         </Route>
       </Route>
 

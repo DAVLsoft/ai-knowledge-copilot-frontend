@@ -3,7 +3,7 @@ import axios from "axios";
 import { cn } from "cn";
 import { CircleHelp, Cloud, Filter, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 
 import { getWorkspaceDocuments, uploadDocument } from "@/api/documentsApi";
 import { UploadFilesDialog } from "@/components/organisms/UploadFilesDialog";
@@ -52,6 +52,7 @@ export interface DocumentItem {
   format: string;
   date: string;
   status: string;
+  failureReason?: string | null;
 }
 
 const mapWorkspaceDocument = (document: WorkspaceDocument): DocumentItem => {
@@ -73,6 +74,7 @@ const mapWorkspaceDocument = (document: WorkspaceDocument): DocumentItem => {
       ? ""
       : createdAt.toLocaleDateString(),
     status,
+    failureReason: document.failure_reason,
   };
 };
 
@@ -91,6 +93,13 @@ export const DocumentsPage = ({
   handleAttachFiles,
 }: DocumentsPageProps) => {
   const { workspaceId } = useParams<{ workspaceId: string }>();
+  const [searchParams] = useSearchParams();
+  const sourceDocumentId = searchParams.get("documentId");
+  const parsedSourcePage = Number(searchParams.get("page"));
+  const sourcePage =
+    Number.isInteger(parsedSourcePage) && parsedSourcePage > 0
+      ? parsedSourcePage
+      : null;
   const [backendDocuments, setBackendDocuments] = useState<DocumentItem[]>([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(
     documents === undefined,
@@ -101,11 +110,22 @@ export const DocumentsPage = ({
     string | null
   >(null);
   const displayedDocuments = documents ?? backendDocuments;
+  const selectedSource = displayedDocuments.find(
+    (document) => document.id === sourceDocumentId,
+  );
   const displayedLoading = isLoading ?? isLoadingBackend;
   const hasPendingDocuments =
     documents === undefined &&
     backendDocuments.some((document) => document.status === "Processing");
   let documentState: ReactNode = null;
+
+  useEffect(() => {
+    if (!sourceDocumentId || displayedLoading) return;
+
+    document
+      .getElementById(`document-${sourceDocumentId}`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [displayedLoading, sourceDocumentId]);
 
   useEffect(() => {
     if (!workspaceId || documents !== undefined) {
@@ -273,6 +293,29 @@ export const DocumentsPage = ({
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 bg-muted/40 px-10 py-6 main:bg-transparent">
+        {sourceDocumentId && (
+          <div
+            role="status"
+            className="rounded-lg border bg-background px-4 py-3 text-sm"
+          >
+            {selectedSource ? (
+              <>
+                <p className="font-medium">
+                  Selected source: {selectedSource.filename}
+                  {sourcePage && ` · Page ${sourcePage}`}
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  The document preview is not available here yet; the selected
+                  document is highlighted in the list.
+                </p>
+              </>
+            ) : (
+              <p className="text-muted-foreground">
+                This source could not be found in the current workspace.
+              </p>
+            )}
+          </div>
+        )}
         <div className="relative">
           {documentError && (
             <p role="alert" className="mb-3 text-sm text-destructive">
@@ -300,7 +343,15 @@ export const DocumentsPage = ({
             <TableBody>
               {!displayedLoading &&
                 displayedDocuments.map((document) => (
-                  <TableRow key={document.id}>
+                  <TableRow
+                    key={document.id}
+                    id={`document-${document.id}`}
+                    className={
+                      document.id === sourceDocumentId
+                        ? "scroll-mt-6 bg-primary/10"
+                        : undefined
+                    }
+                  >
                     <TableCell>{document.filename}</TableCell>
                     <TableCell>{document.format}</TableCell>
                     <TableCell>{document.date}</TableCell>
@@ -335,12 +386,11 @@ export const DocumentsPage = ({
                             <Card className="w-full gap-0 rounded-2xl border-0 py-4 shadow-none ring-0">
                               <CardHeader className="relative flex flex-col pr-12.25 pl-2.25">
                                 <CardTitle className="text-sm">
-                                  Upload failed
+                                  Document processing failed
                                 </CardTitle>
                                 <CardDescription className="text-xs">
-                                  Please check that your file is in a supported
-                                  format and doesn&apos;t exceed the maximum
-                                  file size.
+                                  {document.failureReason ??
+                                    "The document could not be processed. Please check that it uses a supported format and meets the file size limit."}
                                 </CardDescription>
                               </CardHeader>
                               <CardAction className="absolute top-1/2 right-2.25 -translate-y-1/2">

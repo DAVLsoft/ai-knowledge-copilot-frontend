@@ -101,11 +101,19 @@ export const AppSidebar = ({
   ...props
 }: React.ComponentProps<typeof Sidebar>) => {
   const { workspaceId } = useParams<{ workspaceId: string }>();
-  const navItems = data.navMain.map((item) =>
-    item.title === "Documents" && workspaceId
-      ? { ...item, url: ROUTES.workspaceDocuments(workspaceId) }
-      : item,
-  );
+  const navItems = data.navMain.map((item) => {
+    if (!workspaceId) return item;
+
+    if (item.title === "Documents") {
+      return { ...item, url: ROUTES.workspaceDocuments(workspaceId) };
+    }
+
+    if (item.title === "New Chat") {
+      return { ...item, url: ROUTES.workspaceChat(workspaceId) };
+    }
+
+    return item;
+  });
 
   return (
     <Sidebar className="bg-sidebar py-6" {...props}>
