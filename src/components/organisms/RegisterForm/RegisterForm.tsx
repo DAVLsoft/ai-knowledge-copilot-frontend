@@ -168,7 +168,7 @@ export const RegisterForm = () => {
               <div className="flex items-center">
                 <FieldLabel htmlFor="password">Password</FieldLabel>
               </div>
-              <InputGroup className="overflow-hidden bg-background! gray:border-border">
+              <InputGroup className="overflow-hidden bg-background! main:border-border">
                 <InputGroupInput
                   id="password"
                   type={showPassword ? "text" : "password"}
@@ -185,7 +185,7 @@ export const RegisterForm = () => {
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-controls="password"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="h-full gray:rounded-none gray:border-none gray:bg-chart-5"
+                  className="h-full main:rounded-none main:border-none main:bg-chart-5"
                 >
                   {showPassword ? (
                     <EyeOff aria-hidden="true" className="text-foreground" />
@@ -204,7 +204,7 @@ export const RegisterForm = () => {
               <Button
                 type="submit"
                 disabled={isSubmitting}
-                className="gray:border-ring gray:bg-[image:var(--primary-gradient)]"
+                className="main:border-ring main:bg-[image:var(--primary-gradient)] main:hover:brightness-95"
               >
                 {isSubmitting ? "Creating..." : "Create account"}
               </Button>

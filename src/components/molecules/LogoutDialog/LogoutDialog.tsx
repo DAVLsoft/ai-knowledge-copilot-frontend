@@ -89,7 +89,7 @@ export const LogoutDialog = ({
         </header>
         <footer className="flex justify-end gap-2 bg-muted/40 px-6 py-6 md:pb-4.25">
           <Button
-            className="rounded-lg gray:border-border gray:bg-background gray:hover:bg-muted"
+            className="rounded-lg main:border-border main:bg-background main:hover:bg-muted"
             type="button"
             variant="outline"
             size="sm"
@@ -99,7 +99,7 @@ export const LogoutDialog = ({
             Cancel
           </Button>
           <Button
-            className="rounded-lg gray:bg-[image:var(--primary-gradient)]"
+            className="rounded-lg main:bg-[image:var(--primary-gradient)] main:hover:brightness-95"
             type="button"
             size="sm"
             onClick={handleLogout}
