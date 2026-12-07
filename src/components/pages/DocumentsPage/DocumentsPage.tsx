@@ -254,7 +254,7 @@ export const DocumentsPage = ({
         </Button>
       </header>
 
-      <div className="relative flex min-h-0 flex-1 flex-col gap-3 bg-muted/40 px-10 py-6">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-3 bg-muted px-10 py-6">
         <div className="relative">
           {documentError && (
             <p role="alert" className="mb-3 text-sm text-destructive">

@@ -14,6 +14,8 @@ import { ProtectedRoute } from "@/routes/ProtectedRoute";
 import { WorkspaceDocumentsRedirect } from "@/routes/WorkspaceDocumentsRedirect";
 import { useAuthStore } from "@/stores/authStore";
 
+import { NewChatPage } from "./components/pages/NewChatPage/NewChatPage";
+
 export const App = () => {
   const logout = useAuthStore((state) => state.logout);
   const bootstrapRequest = useRef<ReturnType<typeof getCurrentUser> | null>(
@@ -65,6 +67,7 @@ export const App = () => {
             path={ROUTES.workspaceDocumentsPattern}
             element={<DocumentsPage />}
           />
+          <Route path={ROUTES.chat} element={<NewChatPage />} />
         </Route>
       </Route>
 

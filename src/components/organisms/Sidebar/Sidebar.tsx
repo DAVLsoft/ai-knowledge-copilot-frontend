@@ -31,7 +31,7 @@ const data = {
     },
     {
       title: "New Chat",
-      url: "#",
+      url: ROUTES.chat,
       icon: PencilLine,
     },
     {
