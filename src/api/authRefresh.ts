@@ -33,11 +33,6 @@ export const apiBaseURL = (() => {
 export const apiWithCredentials =
   import.meta.env.VITE_API_WITH_CREDENTIALS !== "false";
 
-export const apiDefaultHeaders = {
-  // Forces CORS preflight on cross-origin cookie requests to mitigate simple-form CSRF.
-  "X-Requested-With": "XMLHttpRequest",
-} as const;
-
 const MAX_PROACTIVE_REFRESH_BUFFER_MS = 30_000;
 const PROACTIVE_REFRESH_TTL_RATIO = 0.2;
 
@@ -46,7 +41,6 @@ const refreshClient = axios.create({
   baseURL: apiBaseURL,
   timeout: 15_000,
   withCredentials: apiWithCredentials,
-  headers: apiDefaultHeaders,
 });
 
 export const toApiError = (error: unknown): ApiError => {
