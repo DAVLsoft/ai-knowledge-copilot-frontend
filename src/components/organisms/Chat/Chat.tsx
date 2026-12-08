@@ -1,8 +1,9 @@
 import { NotebookPen, Search } from "lucide-react";
-import { useState, type KeyboardEvent, type SubmitEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type SubmitEvent } from "react";
 
 import { ApiError } from "@/api/apiError";
 import { queryWorkspace } from "@/api/chatApi";
+import { DEMO_MESSAGES } from "@/components/organisms/Chat/chatDemoData";
 import { ChatSources } from "@/components/organisms/Chat/ChatSources";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -37,15 +38,27 @@ interface ChatMessage {
 
 export const Chat = ({ workspaceId }: ChatViewProps) => {
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    import.meta.env.DEV ? DEMO_MESSAGES : [],
+  );
   const [isLoading, setIsLoading] = useState(false);
+  const isRequestPending = useRef(false);
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const trimmedQuestion = question.trim();
 
-    if (!workspaceId || !trimmedQuestion || isLoading) return;
+    if (
+      !workspaceId ||
+      !trimmedQuestion ||
+      isLoading ||
+      isRequestPending.current
+    ) {
+      return;
+    }
+
+    isRequestPending.current = true;
 
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -57,36 +70,38 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
     setQuestion("");
     setIsLoading(true);
 
-    try {
-      const response = await queryWorkspace(workspaceId, trimmedQuestion);
+    queryWorkspace(workspaceId, trimmedQuestion)
+      .then((response) => {
+        setMessages((current) => [
+          ...current,
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: response.answer,
+            citations: response.citations,
+          },
+        ]);
+      })
+      .catch((error: unknown) => {
+        let errorMessage = "Unable to get an answer. Please try again.";
+        if (error instanceof ApiError || error instanceof Error) {
+          errorMessage = error.message;
+        }
 
-      setMessages((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: response.answer,
-          citations: response.citations,
-        },
-      ]);
-    } catch (error) {
-      let errorMessage = "Unable to get an answer. Please try again.";
-      if (error instanceof ApiError || error instanceof Error) {
-        errorMessage = error.message;
-      }
-
-      setMessages((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: errorMessage,
-          isError: true,
-        },
-      ]);
-    } finally {
-      setIsLoading(false);
-    }
+        setMessages((current) => [
+          ...current,
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content: errorMessage,
+            isError: true,
+          },
+        ]);
+      })
+      .finally(() => {
+        isRequestPending.current = false;
+        setIsLoading(false);
+      });
   };
 
   const handleComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -102,16 +117,16 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
 
   const composer = (
     <form onSubmit={handleSubmit} className="flex w-full flex-col gap-2">
-      <InputGroup className="h-auto rounded-xl bg-background shadow-sm">
+      <InputGroup className="h-auto rounded-lg bg-background shadow-sm">
         <InputGroupTextarea
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={handleComposerKeyDown}
           placeholder="Type your message here."
           aria-label="Your question"
-          rows={3}
+          rows={2}
           disabled={!workspaceId || isLoading}
-          className="max-h-16 px-2.5 py-2 text-sm"
+          className="h-16 resize-y px-2.5 py-2 text-sm"
         />
       </InputGroup>
 
@@ -119,16 +134,16 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
         type="submit"
         variant="default"
         aria-label="Send message"
-        className="h-8 w-full rounded-lg"
+        className="h-7 w-full rounded-lg"
       >
-        Send message
+        {isLoading ? "Sending..." : "Send message"}
       </InputGroupButton>
     </form>
   );
 
   if (!workspaceId) {
     return (
-      <section className="flex h-full min-h-0 flex-col bg-muted">
+      <section className="flex h-full min-h-0 flex-col overflow-hidden bg-muted">
         <header className="border-b bg-background px-6 py-4">
           <h1 className="text-2xl font-semibold tracking-tight">New Chat</h1>
         </header>
@@ -145,7 +160,7 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
   }
 
   return (
-    <section className="flex h-full min-h-0 flex-col bg-muted">
+    <section className="flex h-full min-h-0 flex-col overflow-hidden bg-muted">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b bg-background px-6 py-4">
         <h1 className="text-2xl font-semibold tracking-tight">New Chat</h1>
         <Button type="button" className="gap-1.5 rounded-lg" variant="outline">
@@ -153,9 +168,9 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
           Notes
         </Button>
       </header>
-      <div className="mx-auto flex min-h-0 w-full max-w-140 flex-1 flex-col px-4 pb-10 sm:px-0">
+      <div className="flex min-h-0 w-full flex-1 flex-col">
         {messages.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center">
+          <div className="mx-auto flex w-full max-w-140 flex-1 flex-col items-center justify-center px-4 pb-10 sm:px-0">
             <div className="mb-9 flex flex-col items-center gap-3">
               <div className="flex size-10 items-center justify-center rounded-lg bg-background">
                 <Search className="size-4" aria-hidden="true" />
@@ -164,14 +179,14 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
                 What do you want to find out?
               </h2>
             </div>
-            <div className="w-full max-w-131">{composer}</div>
+            <div className="w-full">{composer}</div>
           </div>
         ) : (
           <>
             <MessageScrollerProvider autoScroll>
               <MessageScroller className="min-h-0 flex-1">
                 <MessageScrollerViewport>
-                  <MessageScrollerContent className="gap-5 py-5">
+                  <MessageScrollerContent className="mx-auto w-full max-w-140 gap-6 px-4 py-5 sm:px-0">
                     {messages.map((message, index) => (
                       <MessageScrollerItem
                         key={message.id}
@@ -182,7 +197,7 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
                           <Message align="end">
                             <MessageContent className="max-w-[85%]">
                               <Bubble align="end">
-                                <BubbleContent className="rounded-[22px] px-3 py-2.5 text-sm leading-relaxed *:data-[slot=bubble-content]:bg-foreground dark:bg-neutral-700 dark:text-neutral-100">
+                                <BubbleContent className="rounded-[18px] bg-neutral-300 px-3 py-2.5 text-sm leading-relaxed text-neutral-900 dark:bg-neutral-700 dark:text-neutral-100">
                                   {message.content}
                                 </BubbleContent>
                               </Bubble>
@@ -194,8 +209,8 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
                               <div
                                 className={
                                   message.isError
-                                    ? "text-sm text-destructive"
-                                    : "text-sm leading-relaxed wrap-break-word whitespace-pre-wrap"
+                                    ? "px-3 py-2.5 text-sm text-destructive"
+                                    : "px-3 py-2.5 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap"
                                 }
                                 role={message.isError ? "alert" : undefined}
                               >
@@ -238,7 +253,9 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
                 <MessageScrollerButton />
               </MessageScroller>
             </MessageScrollerProvider>
-            <div className="pt-3">{composer}</div>
+            <div className="mx-auto w-full max-w-140 shrink-0 px-4 pt-3 pb-10 sm:px-0">
+              {composer}
+            </div>
           </>
         )}
       </div>
