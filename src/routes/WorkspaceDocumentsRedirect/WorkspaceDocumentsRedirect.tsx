@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ROUTES } from "@/constants/routes";
 
 const DEFAULT_WORKSPACE_NAME = "My Workspace";
+let workspaceResolutionRequest: Promise<string> | null = null;
 
 const isDuplicateWorkspaceError = (error: unknown): boolean =>
   error instanceof ApiError &&
@@ -38,6 +39,14 @@ const getOrCreateWorkspaceId = async (): Promise<string> => {
   }
 };
 
+const resolveWorkspaceIdOnce = async (): Promise<string> => {
+  workspaceResolutionRequest ??= getOrCreateWorkspaceId().finally(() => {
+    workspaceResolutionRequest = null;
+  });
+
+  return workspaceResolutionRequest;
+};
+
 interface WorkspaceDocumentsRedirectProps {
   destination?: "documents" | "chat";
 }
@@ -47,13 +56,10 @@ export const WorkspaceDocumentsRedirect = ({
 }: WorkspaceDocumentsRedirectProps) => {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const workspaceRequest = useRef<Promise<string> | null>(null);
 
   useEffect(() => {
-    workspaceRequest.current ??= getOrCreateWorkspaceId();
-
     let cancelled = false;
-    workspaceRequest.current
+    resolveWorkspaceIdOnce()
       .then((id) => {
         if (!cancelled) setWorkspaceId(id);
       })

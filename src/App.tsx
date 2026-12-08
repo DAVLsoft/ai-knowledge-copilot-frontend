@@ -15,6 +15,7 @@ import { ROUTES } from "@/constants/routes";
 import { GuestRoute } from "@/routes/GuestRoute";
 import { ProtectedRoute } from "@/routes/ProtectedRoute";
 import { WorkspaceDocumentsRedirect } from "@/routes/WorkspaceDocumentsRedirect";
+import { WorkspaceIdRoute } from "@/routes/WorkspaceIdRoute/WorkspaceIdRoute";
 import { useAuthStore } from "@/stores/authStore";
 import type { User } from "@/types/user";
 
@@ -182,14 +183,21 @@ export const App = () => {
             element={<WorkspaceDocumentsRedirect />}
           />
           <Route
-            path={ROUTES.workspaceDocumentsPattern}
-            element={<DocumentsPage />}
-          />
-          <Route
             path={ROUTES.chat}
             element={<WorkspaceDocumentsRedirect destination="chat" />}
           />
-          <Route path={ROUTES.workspaceChatPattern} element={<NewChatPage />} />
+          <Route element={<WorkspaceIdRoute destination="documents" />}>
+            <Route
+              path={ROUTES.workspaceDocumentsPattern}
+              element={<DocumentsPage />}
+            />
+          </Route>
+          <Route element={<WorkspaceIdRoute destination="chat" />}>
+            <Route
+              path={ROUTES.workspaceChatPattern}
+              element={<NewChatPage />}
+            />
+          </Route>
         </Route>
       </Route>
 

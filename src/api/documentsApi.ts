@@ -1,6 +1,7 @@
 import { ApiError } from "@/api/apiError";
 import { api } from "@/api/client";
 import type { WorkspaceDocument } from "@/types/workspaceDocument";
+import { requireWorkspaceId } from "@/utils/workspaceId";
 
 const isWorkspaceDocument = (value: unknown): value is WorkspaceDocument => {
   if (typeof value !== "object" || value === null) return false;
@@ -44,12 +45,13 @@ export const uploadDocument = async (
   file: File,
   onProgress?: (percentage: number) => void,
 ): Promise<WorkspaceDocument> => {
+  const validWorkspaceId = requireWorkspaceId(workspaceId);
   const formData = new FormData();
 
   formData.append("file", file);
 
   const { data } = await api.post<WorkspaceDocument>(
-    `/workspaces/${workspaceId}/documents`,
+    `/workspaces/${validWorkspaceId}/documents`,
     formData,
     {
       onUploadProgress: (event) => {
@@ -71,8 +73,9 @@ export const getWorkspaceDocuments = async (
   workspaceId: string,
   signal?: AbortSignal,
 ): Promise<WorkspaceDocument[]> => {
+  const validWorkspaceId = requireWorkspaceId(workspaceId);
   const { data } = await api.get<unknown>(
-    `/workspaces/${workspaceId}/documents`,
+    `/workspaces/${validWorkspaceId}/documents`,
     { signal },
   );
 

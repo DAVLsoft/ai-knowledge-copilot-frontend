@@ -2,7 +2,13 @@
 import axios from "axios";
 import { cn } from "cn";
 import { CircleHelp, Cloud, Filter, Plus, X } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 
 import { getWorkspaceDocuments, uploadDocument } from "@/api/documentsApi";
@@ -45,6 +51,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { WorkspaceDocument } from "@/types/workspaceDocument";
+import { isWorkspaceId } from "@/utils/workspaceId";
 
 export interface DocumentItem {
   id: string;
@@ -53,6 +60,13 @@ export interface DocumentItem {
   date: string;
   status: string;
   failureReason?: string | null;
+}
+
+interface BackendDocumentsState {
+  workspaceId: string | null;
+  documents: DocumentItem[];
+  isLoading: boolean;
+  error: string;
 }
 
 const mapWorkspaceDocument = (document: WorkspaceDocument): DocumentItem => {
@@ -93,6 +107,7 @@ export const DocumentsPage = ({
   handleAttachFiles,
 }: DocumentsPageProps) => {
   const { workspaceId } = useParams<{ workspaceId: string }>();
+  const validWorkspaceId = isWorkspaceId(workspaceId) ? workspaceId : null;
   const [searchParams] = useSearchParams();
   const sourceDocumentId = searchParams.get("documentId");
   const parsedSourcePage = Number(searchParams.get("page"));
@@ -100,24 +115,39 @@ export const DocumentsPage = ({
     Number.isInteger(parsedSourcePage) && parsedSourcePage > 0
       ? parsedSourcePage
       : null;
-  const [backendDocuments, setBackendDocuments] = useState<DocumentItem[]>([]);
-  const [isLoadingBackend, setIsLoadingBackend] = useState(
-    documents === undefined,
+  const [backendState, setBackendState] = useState<BackendDocumentsState>(
+    () => ({
+      workspaceId: validWorkspaceId,
+      documents: [],
+      isLoading: documents === undefined && validWorkspaceId !== null,
+      error: "",
+    }),
   );
-  const [documentError, setDocumentError] = useState("");
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [activeErrorDocumentId, setActiveErrorDocumentId] = useState<
     string | null
   >(null);
+  const activeWorkspaceIdRef = useRef(validWorkspaceId);
+  const hasCurrentBackendState = backendState.workspaceId === validWorkspaceId;
+  const backendDocuments = hasCurrentBackendState ? backendState.documents : [];
+  const documentError = hasCurrentBackendState ? backendState.error : "";
   const displayedDocuments = documents ?? backendDocuments;
   const selectedSource = displayedDocuments.find(
     (document) => document.id === sourceDocumentId,
   );
-  const displayedLoading = isLoading ?? isLoadingBackend;
+  const displayedLoading =
+    isLoading ??
+    (validWorkspaceId !== null &&
+      (!hasCurrentBackendState || backendState.isLoading));
   const hasPendingDocuments =
+    validWorkspaceId !== null &&
     documents === undefined &&
     backendDocuments.some((document) => document.status === "Processing");
   let documentState: ReactNode = null;
+
+  useEffect(() => {
+    activeWorkspaceIdRef.current = validWorkspaceId;
+  }, [validWorkspaceId]);
 
   useEffect(() => {
     if (!sourceDocumentId || displayedLoading) return;
@@ -128,58 +158,93 @@ export const DocumentsPage = ({
   }, [displayedLoading, sourceDocumentId]);
 
   useEffect(() => {
-    if (!workspaceId || documents !== undefined) {
+    if (!validWorkspaceId || documents !== undefined) {
       return undefined;
     }
 
     const controller = new AbortController();
 
-    getWorkspaceDocuments(workspaceId, controller.signal)
+    getWorkspaceDocuments(validWorkspaceId, controller.signal)
       .then((response) => {
-        if (!controller.signal.aborted) {
-          setBackendDocuments(response.map(mapWorkspaceDocument));
-          setDocumentError("");
+        if (
+          !controller.signal.aborted &&
+          activeWorkspaceIdRef.current === validWorkspaceId
+        ) {
+          setBackendState({
+            workspaceId: validWorkspaceId,
+            documents: response.map(mapWorkspaceDocument),
+            isLoading: false,
+            error: "",
+          });
         }
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted || axios.isCancel(error)) {
+        if (
+          controller.signal.aborted ||
+          activeWorkspaceIdRef.current !== validWorkspaceId ||
+          axios.isCancel(error)
+        ) {
           return;
         }
 
-        setDocumentError(
-          error instanceof Error ? error.message : "Unable to load documents.",
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoadingBackend(false);
+        setBackendState((current) => ({
+          workspaceId: validWorkspaceId,
+          documents:
+            current.workspaceId === validWorkspaceId ? current.documents : [],
+          isLoading: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to load documents.",
+        }));
       });
 
     return () => {
       controller.abort();
     };
-  }, [documents, workspaceId]);
+  }, [documents, validWorkspaceId]);
 
   const refreshDocuments = useCallback(
     async (signal?: AbortSignal) => {
-      if (!workspaceId || documents !== undefined) return;
+      if (!validWorkspaceId || documents !== undefined) return;
 
       try {
-        const response = await getWorkspaceDocuments(workspaceId, signal);
-        if (signal?.aborted) return;
+        const response = await getWorkspaceDocuments(validWorkspaceId, signal);
+        if (
+          signal?.aborted ||
+          activeWorkspaceIdRef.current !== validWorkspaceId
+        ) {
+          return;
+        }
 
-        setBackendDocuments(response.map(mapWorkspaceDocument));
-        setDocumentError("");
+        setBackendState({
+          workspaceId: validWorkspaceId,
+          documents: response.map(mapWorkspaceDocument),
+          isLoading: false,
+          error: "",
+        });
       } catch (error) {
-        if (signal?.aborted || axios.isCancel(error)) return;
+        if (
+          signal?.aborted ||
+          activeWorkspaceIdRef.current !== validWorkspaceId ||
+          axios.isCancel(error)
+        ) {
+          return;
+        }
 
-        setDocumentError(
-          error instanceof Error
-            ? error.message
-            : "Unable to refresh documents.",
-        );
+        setBackendState((current) => ({
+          workspaceId: validWorkspaceId,
+          documents:
+            current.workspaceId === validWorkspaceId ? current.documents : [],
+          isLoading: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to refresh documents.",
+        }));
       }
     },
-    [documents, workspaceId],
+    [documents, validWorkspaceId],
   );
 
   useEffect(() => {
@@ -205,44 +270,78 @@ export const DocumentsPage = ({
     files: File[],
     onProgress: (file: File, percentage: number) => void,
   ) => {
-    if (handleAttachFiles) {
-      await handleAttachFiles(files, onProgress);
-      await refreshDocuments();
-      return;
-    }
-
-    if (!workspaceId) {
+    if (!validWorkspaceId) {
       throw new Error("Workspace is not ready yet. Please try again.");
     }
 
+    if (handleAttachFiles) {
+      await handleAttachFiles(files, onProgress);
+      if (activeWorkspaceIdRef.current === validWorkspaceId) {
+        await refreshDocuments();
+      }
+      return;
+    }
+
+    const uploadWorkspaceId = validWorkspaceId;
     const uploaded = await files.reduce<Promise<WorkspaceDocument[]>>(
       async (previousUploads, file) => {
         const uploadedDocuments = await previousUploads;
-        const document = await uploadDocument(workspaceId, file, (percentage) =>
-          onProgress(file, percentage),
+        if (activeWorkspaceIdRef.current !== uploadWorkspaceId) {
+          return uploadedDocuments;
+        }
+
+        const document = await uploadDocument(
+          uploadWorkspaceId,
+          file,
+          (percentage) => onProgress(file, percentage),
         );
+        if (activeWorkspaceIdRef.current !== uploadWorkspaceId) {
+          return [...uploadedDocuments, document];
+        }
+
         const nextDocuments = [...uploadedDocuments, document];
-        setBackendDocuments((currentDocuments) => {
+        setBackendState((current) => {
+          if (activeWorkspaceIdRef.current !== uploadWorkspaceId) {
+            return current;
+          }
+
           const byId = new Map(
-            currentDocuments.map((currentDocument) => [
-              currentDocument.id,
-              currentDocument,
-            ]),
+            (current.workspaceId === uploadWorkspaceId
+              ? current.documents
+              : []
+            ).map((currentDocument) => [currentDocument.id, currentDocument]),
           );
           byId.set(document.id, mapWorkspaceDocument(document));
-          return Array.from(byId.values());
+          return {
+            workspaceId: uploadWorkspaceId,
+            documents: Array.from(byId.values()),
+            isLoading: false,
+            error: "",
+          };
         });
         return nextDocuments;
       },
       Promise.resolve([]),
     );
 
-    if (uploaded.length > 0) {
+    if (
+      uploaded.length > 0 &&
+      activeWorkspaceIdRef.current === uploadWorkspaceId
+    ) {
       await refreshDocuments();
     }
   };
 
-  if (displayedLoading) {
+  if (!validWorkspaceId) {
+    documentState = (
+      <div className="flex flex-1 items-center justify-center">
+        <p role="alert" className="text-sm text-destructive">
+          This workspace link is invalid. Return to Documents to open a valid
+          workspace.
+        </p>
+      </div>
+    );
+  } else if (displayedLoading) {
     documentState = (
       <div className="flex flex-1 items-center justify-center">
         Loading documents...
