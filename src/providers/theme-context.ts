@@ -1,6 +1,9 @@
 import { createContext } from "react";
 
-export type Theme = "dark" | "light" | "gray" | "system";
+export type Theme = "dark" | "light" | "main";
+
+export const isTheme = (value: unknown): value is Theme =>
+  value === "dark" || value === "light" || value === "main";
 
 export interface ThemeProviderState {
   theme: Theme;

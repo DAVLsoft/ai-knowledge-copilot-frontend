@@ -5,6 +5,18 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ai-knowledge-copilot-frontend</title>
+    <script>
+      (function () {
+        var theme = "main";
+        try {
+          var stored = window.localStorage.getItem("vite-ui-theme");
+          if (stored === "light" || stored === "dark" || stored === "main") {
+            theme = stored;
+          }
+        } catch (e) {}
+        document.documentElement.classList.add(theme);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

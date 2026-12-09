@@ -1,10 +1,11 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
-import { registerUser } from "@/api/authAPI";
+import { loginUser, registerUser } from "@/api/authAPI";
+import { broadcastLogin } from "@/api/authSync";
 import { Logo } from "@/components/atoms/Logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +30,9 @@ import {
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
 import fieldValidation from "@/constants/fieldValidation";
-import { ROUTES } from "@/constants/routes";
+import { useAuthStore } from "@/stores/authStore";
+
+import type { LoginFormValues } from "../LoginForm/LoginForm";
 
 type RegisterFormValues = {
   email: string;
@@ -52,8 +55,6 @@ export const RegisterForm = () => {
     },
   });
 
-  const navigate = useNavigate();
-
   const onSubmit: SubmitHandler<RegisterFormValues> = async (data) => {
     try {
       await registerUser(data);
@@ -63,7 +64,58 @@ export const RegisterForm = () => {
         type: "success",
       });
 
-      navigate(ROUTES.login, { replace: true });
+      try {
+        const { username, password } = data;
+        const response = await loginUser(username, password);
+
+        useAuthStore
+          .getState()
+          .setAccessToken(response.access_token, response.expires_in);
+        useAuthStore.getState().setUser(response.user);
+        useAuthStore.getState().setStatus("authenticated");
+
+        broadcastLogin(
+          response.user,
+          response.access_token,
+
+          useAuthStore.getState().accessTokenExpiresAt,
+        );
+
+        toast.add({
+          title: "Successfully logged in!",
+          type: "success",
+        });
+      } catch (error) {
+        if (error instanceof ApiError) {
+          const formFields = new Set<keyof LoginFormValues>([
+            "username",
+            "password",
+          ]);
+          let hasVisibleFieldError = false;
+
+          Object.entries(error.fieldErrors).forEach(([field, message]) => {
+            if (!formFields.has(field as keyof LoginFormValues)) return;
+
+            setError(field as keyof LoginFormValues, {
+              message,
+            });
+            hasVisibleFieldError = true;
+          });
+
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+          if (!hasVisibleFieldError) {
+            setError("root", {
+              message: error.message,
+            });
+          }
+
+          return;
+        }
+
+        setError("root", {
+          message: "Unexpected error. Please try again.",
+        });
+      }
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 409) {
@@ -168,7 +220,7 @@ export const RegisterForm = () => {
               <div className="flex items-center">
                 <FieldLabel htmlFor="password">Password</FieldLabel>
               </div>
-              <InputGroup className="overflow-hidden bg-background! gray:border-border">
+              <InputGroup className="overflow-hidden bg-background! main:border-border">
                 <InputGroupInput
                   id="password"
                   type={showPassword ? "text" : "password"}
@@ -185,7 +237,7 @@ export const RegisterForm = () => {
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-controls="password"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="h-full gray:rounded-none gray:border-none gray:bg-chart-5"
+                  className="h-full main:rounded-none main:border-none main:bg-chart-5"
                 >
                   {showPassword ? (
                     <EyeOff aria-hidden="true" className="text-foreground" />
@@ -204,7 +256,7 @@ export const RegisterForm = () => {
               <Button
                 type="submit"
                 disabled={isSubmitting}
-                className="gray:border-ring gray:bg-[image:var(--primary-gradient)]"
+                className="main:border-ring main:bg-[image:var(--primary-gradient)] main:hover:brightness-95"
               >
                 {isSubmitting ? "Creating..." : "Create account"}
               </Button>

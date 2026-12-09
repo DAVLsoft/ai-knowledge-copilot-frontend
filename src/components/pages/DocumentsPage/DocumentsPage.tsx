@@ -3,7 +3,6 @@ import axios from "axios";
 import { cn } from "cn";
 import { CircleHelp, Cloud, Filter, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useParams } from "react-router-dom";
 
 import { getWorkspaceDocuments, uploadDocument } from "@/api/documentsApi";
 import { UploadFilesDialog } from "@/components/organisms/UploadFilesDialog";
@@ -44,6 +43,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { WorkspaceDocument } from "@/types/workspaceDocument";
 
 export interface DocumentItem {
@@ -90,7 +90,7 @@ export const DocumentsPage = ({
   isLoading,
   handleAttachFiles,
 }: DocumentsPageProps) => {
-  const { workspaceId } = useParams<{ workspaceId: string }>();
+  const currentWorkspace = useWorkspaceStore((state) => state.currentWorkspace);
   const [backendDocuments, setBackendDocuments] = useState<DocumentItem[]>([]);
   const [isLoadingBackend, setIsLoadingBackend] = useState(
     documents === undefined,
@@ -106,6 +106,7 @@ export const DocumentsPage = ({
     documents === undefined &&
     backendDocuments.some((document) => document.status === "Processing");
   let documentState: ReactNode = null;
+  const workspaceId = currentWorkspace?.id;
 
   useEffect(() => {
     if (!workspaceId || documents !== undefined) {
@@ -272,7 +273,7 @@ export const DocumentsPage = ({
         </Button>
       </header>
 
-      <div className="relative flex min-h-0 flex-1 flex-col gap-3 bg-muted/40 px-10 py-6">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-3 bg-muted/40 px-10 py-6 main:bg-transparent">
         <div className="relative">
           {documentError && (
             <p role="alert" className="mb-3 text-sm text-destructive">
@@ -312,14 +313,14 @@ export const DocumentsPage = ({
                             setActiveErrorDocumentId(open ? document.id : null)
                           }
                         >
-                          <Badge className="h-5.5 gap-1.5 bg-red-50 text-red-700">
+                          <Badge className="h-5.5 gap-1.5 bg-destructive/15 text-destructive">
                             {document.status}
                             <PopoverTrigger
                               render={
                                 <button
                                   type="button"
                                   aria-label="Show upload error details"
-                                  className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-1"
+                                  className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-1"
                                 />
                               }
                             >
@@ -361,9 +362,9 @@ export const DocumentsPage = ({
                       ) : (
                         <Badge
                           className={cn("h-5.5", {
-                            "bg-amber-50 text-amber-700":
+                            "bg-warning/15 text-warning":
                               document.status === "Processing",
-                            "bg-emerald-50 text-emerald-700":
+                            "bg-success/15 text-success":
                               document.status === "Ready",
                           })}
                         >

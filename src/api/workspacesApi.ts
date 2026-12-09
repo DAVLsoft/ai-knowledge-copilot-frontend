@@ -1,12 +1,74 @@
 import { api } from "@/api/client";
-import type { Workspace } from "@/types/workspace";
+import type {
+  Workspace,
+  WorkspaceMutationResponse,
+  WorkspacesQueryParams,
+  WorkspacesResponse,
+} from "@/types/workspace";
 
-export const getWorkspaces = async (): Promise<Workspace[]> => {
-  const { data } = await api.get<Workspace[]>("/workspaces");
+const WORKSPACES_PAGE_LIMIT = 100;
+
+export const getWorkspaces = async (
+  params?: WorkspacesQueryParams,
+  signal?: AbortSignal,
+): Promise<WorkspacesResponse> => {
+  const { data } = await api.get<WorkspacesResponse>("/workspaces", {
+    params,
+    signal,
+  });
   return data;
 };
 
+const fetchWorkspacePages = async (
+  offset: number,
+  workspacesById: Map<string, Workspace>,
+  signal?: AbortSignal,
+): Promise<Workspace[]> => {
+  const response = await getWorkspaces(
+    { limit: WORKSPACES_PAGE_LIMIT, offset },
+    signal,
+  );
+
+  for (const workspace of response.items) {
+    workspacesById.set(workspace.id, workspace);
+  }
+
+  const nextOffset = offset + response.items.length;
+
+  if (response.items.length === 0 || nextOffset >= response.total) {
+    return Array.from(workspacesById.values());
+  }
+
+  return fetchWorkspacePages(nextOffset, workspacesById, signal);
+};
+
+export const getAllWorkspaces = async (
+  signal?: AbortSignal,
+): Promise<Workspace[]> => fetchWorkspacePages(0, new Map(), signal);
+
 export const createWorkspace = async (name: string): Promise<Workspace> => {
-  const { data } = await api.post<Workspace>("/workspaces", { name });
+  const { data } = await api.post<WorkspaceMutationResponse>("/workspaces", {
+    name: name.trim(),
+  });
+  return {
+    ...data,
+    documents_count: 0,
+  };
+};
+
+export const updateWorkspace = async (
+  workspaceId: string,
+  name: string,
+): Promise<WorkspaceMutationResponse> => {
+  const { data } = await api.patch<WorkspaceMutationResponse>(
+    `/workspaces/${workspaceId}`,
+    {
+      name: name.trim(),
+    },
+  );
   return data;
+};
+
+export const deleteWorkspace = async (workspaceId: string): Promise<void> => {
+  await api.delete(`/workspaces/${workspaceId}`);
 };

@@ -324,7 +324,7 @@ export const UploadFilesDialog = ({
         }
       }}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent showCloseButton={false} className="max-w-md">
         <div className="relative p-4 pr-14">
           <DialogTitle>Upload and attach files</DialogTitle>
           <DialogDescription className="mt-2">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Route, Routes, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
 import { getCurrentUser, refreshAccessToken } from "@/api/authAPI";
@@ -8,14 +8,17 @@ import { DocumentsPage } from "@/components/pages/DocumentsPage";
 import { LoginPage } from "@/components/pages/LoginPage";
 import { NotFoundPage } from "@/components/pages/NotFoundPage";
 import { RegisterPage } from "@/components/pages/RegisterPage";
+import { WorkspacesPage } from "@/components/pages/WorkspacesPage";
 import { AuthTemplate } from "@/components/templates/AuthTemplate";
 import { WorkspaceTemplate } from "@/components/templates/WorkspaceTemplate";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
 import { GuestRoute } from "@/routes/GuestRoute";
 import { ProtectedRoute } from "@/routes/ProtectedRoute";
-import { WorkspaceDocumentsRedirect } from "@/routes/WorkspaceDocumentsRedirect";
+import { WorkspaceBootstrap } from "@/routes/WorkspaceBootstrap";
+import { WorkspaceEntryRedirect } from "@/routes/WorkspaceEntryRedirect";
 import { useAuthStore } from "@/stores/authStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { User } from "@/types/user";
 
 const BOOTSTRAP_REFRESH_TIMEOUT_MS = 5_000;
@@ -76,7 +79,6 @@ const bootstrapAuth = async (): Promise<BootstrapResult> => {
 };
 
 export const App = () => {
-  const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
   const bootstrapRequest = useRef<Promise<BootstrapResult> | null>(null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
@@ -84,8 +86,9 @@ export const App = () => {
 
   useEffect(() => {
     return subscribeAuthSync(() => {
-      // Account changed in another tab; reset route to avoid stale workspace URLs.
-      navigate(ROUTES.documents, { replace: true });
+      // Account changed in another tab; clear cached workspaces and reset route.
+      useWorkspaceStore.getState().reset();
+      navigate(ROUTES.home, { replace: true });
     });
   }, [navigate]);
 
@@ -111,7 +114,7 @@ export const App = () => {
         }
 
         setBootstrapError(null);
-        logout();
+        useAuthStore.getState().logout();
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -126,7 +129,7 @@ export const App = () => {
     return () => {
       cancelled = true;
     };
-  }, [bootstrapAttempt, logout]);
+  }, [bootstrapAttempt]);
 
   const handleRetryBootstrap = useCallback(() => {
     bootstrapRequest.current = null;
@@ -150,7 +153,7 @@ export const App = () => {
             variant="outline"
             onClick={() => {
               setBootstrapError(null);
-              logout();
+              useAuthStore.getState().logout();
             }}
           >
             Go to login
@@ -163,10 +166,6 @@ export const App = () => {
   return (
     <Routes>
       <Route element={<GuestRoute />}>
-        <Route
-          path={ROUTES.home}
-          element={<Navigate to={ROUTES.login} replace />}
-        />
         <Route element={<AuthTemplate />}>
           <Route path={ROUTES.login} element={<LoginPage />} />
           <Route path={ROUTES.register} element={<RegisterPage />} />
@@ -174,15 +173,16 @@ export const App = () => {
       </Route>
 
       <Route element={<ProtectedRoute />}>
-        <Route element={<WorkspaceTemplate />}>
-          <Route
-            path={ROUTES.documents}
-            element={<WorkspaceDocumentsRedirect />}
-          />
-          <Route
-            path={ROUTES.workspaceDocumentsPattern}
-            element={<DocumentsPage />}
-          />
+        <Route element={<WorkspaceBootstrap />}>
+          <Route path={ROUTES.home} element={<WorkspaceEntryRedirect />} />
+          <Route path={ROUTES.workspaces} element={<WorkspacesPage />} />
+
+          <Route element={<WorkspaceTemplate />}>
+            <Route
+              element={<DocumentsPage />}
+              path={ROUTES.workspaceDocumentsPattern}
+            />
+          </Route>
         </Route>
       </Route>
 

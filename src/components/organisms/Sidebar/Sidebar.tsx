@@ -1,11 +1,12 @@
 import { Pin, History, PencilLine, File, BookOpen } from "lucide-react";
 import * as React from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 import { Logo } from "@/components/atoms/Logo";
 import { Navigation } from "@/components/molecules/Navigation";
 import { NavUser } from "@/components/molecules/NavUser";
 import { ThemeSwitcher } from "@/components/molecules/ThemeSwitcher";
+import { WorkspaceSwitcher } from "@/components/molecules/WorkspaceSwitcher";
 import {
   Sidebar,
   SidebarContent,
@@ -17,16 +18,15 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { useSidebar } from "@/components/ui/sidebar-context";
 import { ROUTES } from "@/constants/routes";
+import { useAuthStore } from "@/stores/authStore";
 
 const data = {
-  user: {
-    name: "User1234",
-  },
   navMain: [
     {
       title: "Documents",
-      url: ROUTES.documents,
+      url: ROUTES.workspaces,
       icon: File,
     },
     {
@@ -103,9 +103,15 @@ export const AppSidebar = ({
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const navItems = data.navMain.map((item) =>
     item.title === "Documents" && workspaceId
-      ? { ...item, url: ROUTES.workspaceDocuments(workspaceId) }
+      ? {
+          ...item,
+          url: ROUTES.workspaceDocuments(workspaceId),
+        }
       : item,
   );
+
+  const user = useAuthStore((state) => state.user);
+  const { isMobile, setOpen, setOpenMobile } = useSidebar();
 
   return (
     <Sidebar className="bg-sidebar py-6" {...props}>
@@ -113,9 +119,15 @@ export const AppSidebar = ({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              render={<Link to="/" aria-label="DAVLsoft" />}
-              className="group-data-[collapsible=icon]:p-0!"
+              className="cursor-pointer group-data-[collapsible=icon]:p-0!"
               tooltip="Open the sidebar"
+              onClick={() => {
+                if (isMobile) {
+                  setOpenMobile(true);
+                } else {
+                  setOpen(true);
+                }
+              }}
             >
               <Logo className="shrink-0" />
               <span className="text-base font-semibold group-data-[collapsible=icon]:hidden">
@@ -127,11 +139,12 @@ export const AppSidebar = ({
         <SidebarTrigger className="group-data-[collapsible=icon]:hidden" />
       </SidebarHeader>
       <SidebarContent>
+        <WorkspaceSwitcher />
         <Navigation items={navItems} />
       </SidebarContent>
       <SidebarFooter className="gap-4">
         <ThemeSwitcher />
-        <NavUser user={data.user} />
+        <NavUser user={user} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

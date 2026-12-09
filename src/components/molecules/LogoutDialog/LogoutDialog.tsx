@@ -9,6 +9,8 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
@@ -67,8 +69,11 @@ export const LogoutDialog = ({
         if (!isLoggingOut) setIsLogoutDialogOpen(open);
       }}
     >
-      <DialogContent className="max-w-md gap-0 p-0">
-        <header className="relative border-b px-6 py-6 pr-16">
+      <DialogContent
+        showCloseButton={false}
+        className="max-w-md gap-0 overflow-hidden p-0"
+      >
+        <DialogHeader className="relative border-b px-6 py-6 pr-16">
           <DialogTitle className="mb-2 md:text-lg">
             Log out of your account?
           </DialogTitle>
@@ -86,10 +91,10 @@ export const LogoutDialog = ({
           >
             <X aria-hidden="true" />
           </Button>
-        </header>
-        <footer className="flex justify-end gap-2 bg-muted/40 px-6 py-6 md:pb-4.25">
+        </DialogHeader>
+        <DialogFooter className="flex justify-end gap-2 bg-muted px-6 py-6 md:pb-4.25">
           <Button
-            className="rounded-lg gray:border-border gray:bg-background gray:hover:bg-muted"
+            className="rounded-lg main:border-border main:bg-background main:hover:bg-muted"
             type="button"
             variant="outline"
             size="sm"
@@ -99,7 +104,7 @@ export const LogoutDialog = ({
             Cancel
           </Button>
           <Button
-            className="rounded-lg gray:bg-[image:var(--primary-gradient)]"
+            className="rounded-lg main:bg-[image:var(--primary-gradient)] main:hover:brightness-95"
             type="button"
             size="sm"
             onClick={handleLogout}
@@ -107,7 +112,7 @@ export const LogoutDialog = ({
           >
             {isLoggingOut ? "Logging out..." : "Log out"}
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
