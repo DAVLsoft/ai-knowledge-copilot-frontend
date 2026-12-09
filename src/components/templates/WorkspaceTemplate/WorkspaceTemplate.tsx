@@ -7,7 +7,7 @@ export const WorkspaceTemplate = () => {
   return (
     <SidebarProvider className="h-svh min-h-0">
       <AppSidebar collapsible="icon" />
-      <SidebarInset className="min-h-0 main:bg-[image:var(--muted-gradient)]">
+      <SidebarInset className="min-h-0 main:bg-(image:--muted-gradient)">
         <Outlet />
       </SidebarInset>
     </SidebarProvider>

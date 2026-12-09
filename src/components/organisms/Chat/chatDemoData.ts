@@ -40,7 +40,7 @@ export const DEMO_MESSAGES: DemoMessage[] = [
     ],
   },
   {
-    id: "demo-assistant-1",
+    id: "demo-assistant-2",
     role: "assistant",
     content:
       "A project handoff should summarize the current status, outstanding tasks, key contacts, and where the team can find the relevant files.",
@@ -66,7 +66,7 @@ export const DEMO_MESSAGES: DemoMessage[] = [
     ],
   },
   {
-    id: "demo-assistant-1",
+    id: "demo-assistant-3",
     role: "assistant",
     content:
       "A project handoff should summarize the current status, outstanding tasks, key contacts, and where the team can find the relevant files.",
@@ -97,7 +97,7 @@ export const DEMO_MESSAGES: DemoMessage[] = [
     content: "Who owns the remaining tasks?",
   },
   {
-    id: "demo-assistant-2",
+    id: "demo-assistant-4",
     role: "assistant",
     content:
       "The handoff guide recommends assigning an owner to every open action before the project changes hands.",

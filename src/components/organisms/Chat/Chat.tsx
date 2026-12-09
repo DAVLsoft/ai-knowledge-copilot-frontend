@@ -1,10 +1,13 @@
 import { NotebookPen, Search } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type SubmitEvent } from "react";
 
-import { ApiError } from "@/api/apiError";
 import { queryWorkspace } from "@/api/chatApi";
-import { DEMO_MESSAGES } from "@/components/organisms/Chat/chatDemoData";
+import { AssistantMarkdown } from "@/components/organisms/Chat/AssistantMarkdown";
 import { ChatSources } from "@/components/organisms/Chat/ChatSources";
+import {
+  useChatHistory,
+  type ChatMessage,
+} from "@/components/organisms/Chat/useChatHistory";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,27 +25,24 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
-import type { ChatCitation } from "@/types/chat";
 
 interface ChatViewProps {
   workspaceId?: string;
 }
 
-interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  citations?: ChatCitation[];
-  isError?: boolean;
-}
-
 export const Chat = ({ workspaceId }: ChatViewProps) => {
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    import.meta.env.DEV ? DEMO_MESSAGES : [],
-  );
-  const [isLoading, setIsLoading] = useState(false);
+  const [loadingWorkspaceId, setLoadingWorkspaceId] = useState<string>();
   const isRequestPending = useRef(false);
+  const {
+    messages,
+    isHistoryLoading,
+    historyError,
+    appendMessage,
+    getCurrentRequestVersion,
+  } = useChatHistory(workspaceId);
+  const isLoading = loadingWorkspaceId === workspaceId;
+  const isRequestLoading = loadingWorkspaceId !== undefined;
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -52,6 +52,7 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
     if (
       !workspaceId ||
       !trimmedQuestion ||
+      isHistoryLoading ||
       isLoading ||
       isRequestPending.current
     ) {
@@ -66,41 +67,39 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
       content: trimmedQuestion,
     };
 
-    setMessages((current) => [...current, userMessage]);
+    const requestVersion = getCurrentRequestVersion();
+    appendMessage(workspaceId, requestVersion, userMessage);
     setQuestion("");
-    setIsLoading(true);
+    setLoadingWorkspaceId(workspaceId);
 
     queryWorkspace(workspaceId, trimmedQuestion)
       .then((response) => {
-        setMessages((current) => [
-          ...current,
-          {
-            id: crypto.randomUUID(),
-            role: "assistant",
-            content: response.answer,
-            citations: response.citations,
-          },
-        ]);
+        window.dispatchEvent(
+          new CustomEvent("app:chat-history-updated", {
+            detail: { workspaceId },
+          }),
+        );
+        appendMessage(workspaceId, requestVersion, {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: response.answer,
+          citations: response.citations,
+        });
       })
       .catch((error: unknown) => {
-        let errorMessage = "Unable to get an answer. Please try again.";
-        if (error instanceof ApiError || error instanceof Error) {
-          errorMessage = error.message;
-        }
-
-        setMessages((current) => [
-          ...current,
-          {
-            id: crypto.randomUUID(),
-            role: "assistant",
-            content: errorMessage,
-            isError: true,
-          },
-        ]);
+        appendMessage(workspaceId, requestVersion, {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content:
+            error instanceof Error
+              ? error.message
+              : "Unable to get an answer. Please try again.",
+          isError: true,
+        });
       })
       .finally(() => {
         isRequestPending.current = false;
-        setIsLoading(false);
+        setLoadingWorkspaceId(undefined);
       });
   };
 
@@ -125,7 +124,7 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
           placeholder="Type your message here."
           aria-label="Your question"
           rows={2}
-          disabled={!workspaceId || isLoading}
+          disabled={!workspaceId || isRequestLoading || isHistoryLoading}
           className="h-16 resize-y px-2.5 py-2 text-sm"
         />
       </InputGroup>
@@ -135,6 +134,12 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
         variant="default"
         aria-label="Send message"
         className="h-7 w-full rounded-lg"
+        disabled={
+          !workspaceId ||
+          !question.trim() ||
+          isRequestLoading ||
+          isHistoryLoading
+        }
       >
         {isLoading ? "Sending..." : "Send message"}
       </InputGroupButton>
@@ -171,14 +176,30 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
       <div className="flex min-h-0 w-full flex-1 flex-col">
         {messages.length === 0 ? (
           <div className="mx-auto flex w-full max-w-140 flex-1 flex-col items-center justify-center px-4 pb-10 sm:px-0">
-            <div className="mb-9 flex flex-col items-center gap-3">
-              <div className="flex size-10 items-center justify-center rounded-lg bg-background">
-                <Search className="size-4" aria-hidden="true" />
+            {isHistoryLoading ? (
+              <div
+                className="mb-9 flex items-center gap-2 text-sm text-muted-foreground"
+                role="status"
+                aria-live="polite"
+              >
+                <Spinner className="size-4" />
+                Loading chat history...
               </div>
-              <h2 className="text-center text-xl font-medium">
-                What do you want to find out?
-              </h2>
-            </div>
+            ) : (
+              <div className="mb-9 flex flex-col items-center gap-3">
+                {historyError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {historyError}
+                  </p>
+                )}
+                <div className="flex size-10 items-center justify-center rounded-lg bg-background">
+                  <Search className="size-4" aria-hidden="true" />
+                </div>
+                <h2 className="text-center text-xl font-medium">
+                  What do you want to find out?
+                </h2>
+              </div>
+            )}
             <div className="w-full">{composer}</div>
           </div>
         ) : (
@@ -208,13 +229,19 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
                             <MessageContent className="max-w-full">
                               <div
                                 className={
-                                  message.isError
-                                    ? "px-3 py-2.5 text-sm text-destructive"
-                                    : "px-3 py-2.5 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap"
+                                  message.isError ? "px-3 py-2.5" : undefined
                                 }
                                 role={message.isError ? "alert" : undefined}
                               >
-                                {message.content}
+                                {message.isError ? (
+                                  <p className="text-sm text-destructive">
+                                    {message.content}
+                                  </p>
+                                ) : (
+                                  <AssistantMarkdown
+                                    content={message.content}
+                                  />
+                                )}
                               </div>
                               {message.citations &&
                                 message.citations.length > 0 && (
@@ -242,7 +269,7 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
                               aria-live="polite"
                             >
                               <Spinner className="size-4" />
-                              Searching your workspace...
+                              Searching...
                             </div>
                           </MessageContent>
                         </Message>

@@ -1,7 +1,10 @@
 import { Pin, History, PencilLine, File, BookOpen } from "lucide-react";
 import * as React from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
 
+import { ApiError } from "@/api/apiError";
+import { getChatHistory } from "@/api/chatApi";
 import { Logo } from "@/components/atoms/Logo";
 import { Navigation } from "@/components/molecules/Navigation";
 import { NavUser } from "@/components/molecules/NavUser";
@@ -18,6 +21,19 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { ROUTES } from "@/constants/routes";
+
+interface HistoryNavItem {
+  id: string;
+  title: string;
+  url: string;
+  disabled?: boolean;
+}
+
+interface HistoryNavState {
+  workspaceId?: string;
+  items: HistoryNavItem[];
+  message?: string;
+}
 
 const data = {
   user: {
@@ -59,20 +75,7 @@ const data = {
       url: "#",
       icon: History,
       isActive: false,
-      items: [
-        {
-          title: "Customer service guidelines",
-          url: "#",
-        },
-        {
-          title: "How do I arrange a business trip?",
-          url: "#",
-        },
-        {
-          title: "Sample contract",
-          url: "#",
-        },
-      ],
+      items: [],
     },
     {
       title: "Experience more",
@@ -101,17 +104,115 @@ export const AppSidebar = ({
   ...props
 }: React.ComponentProps<typeof Sidebar>) => {
   const { workspaceId } = useParams<{ workspaceId: string }>();
-  const navItems = data.navMain.map((item) => {
-    if (!workspaceId) return item;
+  const { pathname } = useLocation();
+  const [historyState, setHistoryState] = useState<HistoryNavState>({
+    items: [],
+  });
 
+  useEffect(() => {
+    let active = true;
+
+    if (!workspaceId) return undefined;
+
+    const loadHistory = () => {
+      getChatHistory(workspaceId)
+        .then((history) => {
+          if (!active) return;
+
+          const firstUserMessage = history.find(
+            (message) => message.role === "user",
+          );
+          const title = firstUserMessage?.content.replace(/\s+/gu, " ").trim();
+          const items = title
+            ? [
+                {
+                  id: `chat-${workspaceId}`,
+                  title: title.length > 48 ? `${title.slice(0, 45)}...` : title,
+                  url: ROUTES.workspaceChat(workspaceId),
+                },
+              ]
+            : [];
+
+          setHistoryState({
+            workspaceId,
+            items,
+            message: items.length === 0 ? "No chat history yet." : undefined,
+          });
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+
+          setHistoryState({
+            workspaceId,
+            items: [],
+            message:
+              error instanceof ApiError || error instanceof Error
+                ? error.message
+                : "Unable to load chat history.",
+          });
+        });
+    };
+
+    const handleHistoryUpdated = (event: Event) => {
+      const { detail } = event as CustomEvent<{ workspaceId: string }>;
+      if (detail.workspaceId === workspaceId) loadHistory();
+    };
+
+    loadHistory();
+    window.addEventListener("app:chat-history-updated", handleHistoryUpdated);
+
+    return () => {
+      active = false;
+      window.removeEventListener(
+        "app:chat-history-updated",
+        handleHistoryUpdated,
+      );
+    };
+  }, [workspaceId]);
+
+  const displayedHistoryItems =
+    historyState.workspaceId === workspaceId
+      ? historyState.items
+      : [
+          {
+            id: "history-loading",
+            title: workspaceId
+              ? "Loading chat history..."
+              : "Select a workspace to see history",
+            url: "#",
+            disabled: true,
+          },
+        ];
+  const historyMessage =
+    historyState.workspaceId === workspaceId ? historyState.message : undefined;
+  const workspaceChatUrl = workspaceId
+    ? ROUTES.workspaceChat(workspaceId)
+    : undefined;
+  const navItems = data.navMain.map((item) => {
+    if (item.title === "History") {
+      return {
+        ...item,
+        isActive: Boolean(workspaceChatUrl) && pathname === workspaceChatUrl,
+        items: historyMessage
+          ? [
+              {
+                id: `history-message-${workspaceId ?? "none"}`,
+                title: historyMessage,
+                url: "#",
+                disabled: true,
+              },
+            ]
+          : displayedHistoryItems,
+      };
+    }
+
+    if (!workspaceId) return item;
     if (item.title === "Documents") {
       return { ...item, url: ROUTES.workspaceDocuments(workspaceId) };
     }
-
     if (item.title === "New Chat") {
       return { ...item, url: ROUTES.workspaceChat(workspaceId) };
     }
-
     return item;
   });
 

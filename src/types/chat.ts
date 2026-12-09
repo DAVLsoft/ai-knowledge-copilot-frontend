@@ -15,3 +15,11 @@ export interface ChatResponse {
   answer: string;
   citations: ChatCitation[];
 }
+
+export interface ChatHistoryMessage {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  sources: ChatCitation[];
+  created_at: string;
+}

@@ -1,5 +1,9 @@
 import { api } from "@/api/client";
-import type { ChatRequest, ChatResponse } from "@/types/chat";
+import type {
+  ChatHistoryMessage,
+  ChatRequest,
+  ChatResponse,
+} from "@/types/chat";
 import { requireWorkspaceId } from "@/utils/workspaceId";
 
 export const queryWorkspace = async (
@@ -13,4 +17,23 @@ export const queryWorkspace = async (
   );
 
   return data;
+};
+
+export const getChatHistory = async (
+  workspaceId: string,
+  offset = 0,
+  limit = 50,
+): Promise<ChatHistoryMessage[]> => {
+  const validWorkspaceId = requireWorkspaceId(workspaceId);
+  const { data } = await api.get<ChatHistoryMessage[]>(
+    `/workspaces/${validWorkspaceId}/chat/history`,
+    { params: { offset, limit } },
+  );
+
+  return data;
+};
+
+export const clearChatHistory = async (workspaceId: string): Promise<void> => {
+  const validWorkspaceId = requireWorkspaceId(workspaceId);
+  await api.delete(`/workspaces/${validWorkspaceId}/chat/history`);
 };

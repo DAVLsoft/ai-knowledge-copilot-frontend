@@ -25,8 +25,10 @@ export const Navigation = ({
     icon?: LucideIcon;
     isActive?: boolean;
     items?: {
+      id?: string;
       title: string;
       url: string;
+      disabled?: boolean;
     }[];
   }[];
 }) => {
@@ -73,13 +75,25 @@ export const Navigation = ({
                 <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-in-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none [&[hidden]:not([hidden='until-found'])]:hidden">
                   <SidebarMenuSub>
                     {item.items.map((subItem) => (
-                      <SidebarMenuSubItem key={subItem.title}>
-                        <SidebarMenuSubButton
-                          render={<NavLink to={subItem.url} />}
-                          isActive={pathname === subItem.url}
-                        >
-                          <span>{subItem.title}</span>
-                        </SidebarMenuSubButton>
+                      <SidebarMenuSubItem key={subItem.id ?? subItem.title}>
+                        {subItem.disabled ? (
+                          <SidebarMenuSubButton
+                            aria-disabled="true"
+                            tabIndex={-1}
+                            title={subItem.title}
+                          >
+                            <span>{subItem.title}</span>
+                          </SidebarMenuSubButton>
+                        ) : (
+                          <SidebarMenuSubButton
+                            render={
+                              <NavLink to={subItem.url} title={subItem.title} />
+                            }
+                            isActive={pathname === subItem.url}
+                          >
+                            <span>{subItem.title}</span>
+                          </SidebarMenuSubButton>
+                        )}
                       </SidebarMenuSubItem>
                     ))}
                   </SidebarMenuSub>

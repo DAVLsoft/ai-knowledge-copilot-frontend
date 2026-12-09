@@ -23,9 +23,9 @@ const getCitationLink = (
 
 export const ChatSources = ({ citations, workspaceId }: ChatSourcesProps) => (
   <ul className="flex flex-col">
-    {citations.map((citation, index) => (
+    {citations.map((citation) => (
       <li
-        key={`${citation.document_id}-${citation.chunk_index}-${index}`}
+        key={`${citation.document_id}-${citation.chunk_index}`}
         className="flex flex-col gap-2 px-3 py-2"
       >
         <div className="flex items-center justify-between gap-1">
