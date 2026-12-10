@@ -14,6 +14,7 @@ export interface ChatMessage {
 
 interface ChatState {
   workspaceId?: string;
+  chatId?: string;
   messages: ChatMessage[];
   historyError: string | null;
 }
@@ -23,7 +24,7 @@ const getErrorMessage = (error: unknown): string =>
     ? error.message
     : "Unable to load chat history. Please try again.";
 
-export const useChatHistory = (workspaceId?: string) => {
+export const useChatHistory = (workspaceId?: string, chatId?: string) => {
   const [chatState, setChatState] = useState<ChatState>({
     messages: [],
     historyError: null,
@@ -35,7 +36,7 @@ export const useChatHistory = (workspaceId?: string) => {
     const currentRequestVersion = requestVersion.current + 1;
     requestVersion.current = currentRequestVersion;
 
-    if (workspaceId) {
+    if (workspaceId && chatId) {
       getChatHistory(workspaceId)
         .then((history) => {
           if (!active || currentRequestVersion !== requestVersion.current) {
@@ -44,6 +45,7 @@ export const useChatHistory = (workspaceId?: string) => {
 
           setChatState({
             workspaceId,
+            chatId,
             messages: history.map((message) => ({
               id: `history-${message.id}`,
               role: message.role,
@@ -60,6 +62,7 @@ export const useChatHistory = (workspaceId?: string) => {
 
           setChatState({
             workspaceId,
+            chatId,
             messages: [],
             historyError: getErrorMessage(error),
           });
@@ -72,11 +75,12 @@ export const useChatHistory = (workspaceId?: string) => {
         requestVersion.current = currentRequestVersion + 1;
       }
     };
-  }, [workspaceId]);
+  }, [chatId, workspaceId]);
 
   const appendMessage = useCallback(
     (
       targetWorkspaceId: string,
+      targetChatId: string,
       targetRequestVersion: number,
       message: ChatMessage,
     ) => {
@@ -85,7 +89,8 @@ export const useChatHistory = (workspaceId?: string) => {
       }
 
       setChatState((current) =>
-        current.workspaceId === targetWorkspaceId
+        current.workspaceId === targetWorkspaceId &&
+        current.chatId === targetChatId
           ? { ...current, messages: [...current.messages, message] }
           : current,
       );
@@ -99,11 +104,17 @@ export const useChatHistory = (workspaceId?: string) => {
   );
 
   return {
-    messages: chatState.workspaceId === workspaceId ? chatState.messages : [],
+    messages:
+      chatState.workspaceId === workspaceId && chatState.chatId === chatId
+        ? chatState.messages
+        : [],
     isHistoryLoading:
-      Boolean(workspaceId) && chatState.workspaceId !== workspaceId,
+      Boolean(workspaceId && chatId) &&
+      (chatState.workspaceId !== workspaceId || chatState.chatId !== chatId),
     historyError:
-      chatState.workspaceId === workspaceId ? chatState.historyError : null,
+      chatState.workspaceId === workspaceId && chatState.chatId === chatId
+        ? chatState.historyError
+        : null,
     appendMessage,
     getCurrentRequestVersion,
   };

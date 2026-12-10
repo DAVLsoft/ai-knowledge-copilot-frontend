@@ -1,5 +1,6 @@
 export interface ChatRequest {
   question: string;
+  chat_id: string;
 }
 
 export interface ChatCitation {
@@ -13,7 +14,7 @@ export interface ChatCitation {
 
 export interface ChatResponse {
   answer: string;
-  citations: ChatCitation[];
+  citations?: ChatCitation[];
 }
 
 export interface ChatHistoryMessage {
@@ -23,3 +24,30 @@ export interface ChatHistoryMessage {
   sources: ChatCitation[];
   created_at: string;
 }
+
+export interface ChatHistoryParams {
+  offset?: number;
+  limit?: number;
+}
+
+export interface ChatSession {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateChatSessionRequest {
+  title?: string | null;
+}
+
+export type CreateChatSessionResponse = ChatSession;
+export type ChatSessionsListResponse = ChatSession[];
+
+export interface UpdateChatSessionTitleRequest {
+  title: string;
+}
+
+export type UpdateChatSessionResponse = ChatSession;

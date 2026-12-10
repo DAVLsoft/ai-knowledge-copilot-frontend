@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
-import { getChatHistory } from "@/api/chatApi";
+import { getChatSessions } from "@/api/chatsApi";
 import { Logo } from "@/components/atoms/Logo";
 import { Navigation } from "@/components/molecules/Navigation";
 import { NavUser } from "@/components/molecules/NavUser";
@@ -115,23 +115,23 @@ export const AppSidebar = ({
     if (!workspaceId) return undefined;
 
     const loadHistory = () => {
-      getChatHistory(workspaceId)
-        .then((history) => {
+      getChatSessions(workspaceId)
+        .then((sessions) => {
           if (!active) return;
 
-          const firstUserMessage = history.find(
-            (message) => message.role === "user",
-          );
-          const title = firstUserMessage?.content.replace(/\s+/gu, " ").trim();
-          const items = title
-            ? [
-                {
-                  id: `chat-${workspaceId}`,
-                  title: title.length > 48 ? `${title.slice(0, 45)}...` : title,
-                  url: ROUTES.workspaceChat(workspaceId),
-                },
-              ]
-            : [];
+          const items = sessions
+            .toSorted(
+              (first, second) =>
+                Date.parse(second.updated_at) - Date.parse(first.updated_at),
+            )
+            .map((session) => ({
+              id: session.id,
+              title:
+                session.title.length > 48
+                  ? `${session.title.slice(0, 45)}...`
+                  : session.title,
+              url: `${ROUTES.workspaceChat(workspaceId)}?chatId=${encodeURIComponent(session.id)}`,
+            }));
 
           setHistoryState({
             workspaceId,
@@ -159,12 +159,12 @@ export const AppSidebar = ({
     };
 
     loadHistory();
-    window.addEventListener("app:chat-history-updated", handleHistoryUpdated);
+    window.addEventListener("app:chat-sessions-updated", handleHistoryUpdated);
 
     return () => {
       active = false;
       window.removeEventListener(
-        "app:chat-history-updated",
+        "app:chat-sessions-updated",
         handleHistoryUpdated,
       );
     };

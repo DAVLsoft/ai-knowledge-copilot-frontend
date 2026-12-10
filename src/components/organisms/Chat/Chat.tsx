@@ -3,18 +3,15 @@ import { useRef, useState, type KeyboardEvent, type SubmitEvent } from "react";
 
 import { queryWorkspace } from "@/api/chatApi";
 import { AssistantMarkdown } from "@/components/organisms/Chat/AssistantMarkdown";
+import { ChatComposer } from "@/components/organisms/Chat/ChatComposer";
 import { ChatSources } from "@/components/organisms/Chat/ChatSources";
 import {
   useChatHistory,
   type ChatMessage,
 } from "@/components/organisms/Chat/useChatHistory";
+import { useChatSession } from "@/components/organisms/Chat/useChatSession";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
-import {
-  InputGroup,
-  InputGroupButton,
-  InputGroupTextarea,
-} from "@/components/ui/input-group";
 import { Message, MessageContent } from "@/components/ui/message";
 import {
   MessageScroller,
@@ -34,13 +31,15 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
   const [question, setQuestion] = useState("");
   const [loadingWorkspaceId, setLoadingWorkspaceId] = useState<string>();
   const isRequestPending = useRef(false);
+  const { selectedChatId, isSessionLoading, sessionError } =
+    useChatSession(workspaceId);
   const {
     messages,
     isHistoryLoading,
     historyError,
     appendMessage,
     getCurrentRequestVersion,
-  } = useChatHistory(workspaceId);
+  } = useChatHistory(workspaceId, selectedChatId);
   const isLoading = loadingWorkspaceId === workspaceId;
   const isRequestLoading = loadingWorkspaceId !== undefined;
 
@@ -51,7 +50,9 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
 
     if (
       !workspaceId ||
+      !selectedChatId ||
       !trimmedQuestion ||
+      isSessionLoading ||
       isHistoryLoading ||
       isLoading ||
       isRequestPending.current
@@ -68,18 +69,21 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
     };
 
     const requestVersion = getCurrentRequestVersion();
-    appendMessage(workspaceId, requestVersion, userMessage);
+    appendMessage(workspaceId, selectedChatId, requestVersion, userMessage);
     setQuestion("");
     setLoadingWorkspaceId(workspaceId);
 
-    queryWorkspace(workspaceId, trimmedQuestion)
+    queryWorkspace(workspaceId, {
+      question: trimmedQuestion,
+      chat_id: selectedChatId,
+    })
       .then((response) => {
         window.dispatchEvent(
-          new CustomEvent("app:chat-history-updated", {
+          new CustomEvent("app:chat-sessions-updated", {
             detail: { workspaceId },
           }),
         );
-        appendMessage(workspaceId, requestVersion, {
+        appendMessage(workspaceId, selectedChatId, requestVersion, {
           id: crypto.randomUUID(),
           role: "assistant",
           content: response.answer,
@@ -87,7 +91,7 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
         });
       })
       .catch((error: unknown) => {
-        appendMessage(workspaceId, requestVersion, {
+        appendMessage(workspaceId, selectedChatId, requestVersion, {
           id: crypto.randomUUID(),
           role: "assistant",
           content:
@@ -115,35 +119,21 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
   };
 
   const composer = (
-    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-2">
-      <InputGroup className="h-auto rounded-lg bg-background shadow-sm">
-        <InputGroupTextarea
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          onKeyDown={handleComposerKeyDown}
-          placeholder="Type your message here."
-          aria-label="Your question"
-          rows={2}
-          disabled={!workspaceId || isRequestLoading || isHistoryLoading}
-          className="h-16 resize-y px-2.5 py-2 text-sm"
-        />
-      </InputGroup>
-
-      <InputGroupButton
-        type="submit"
-        variant="default"
-        aria-label="Send message"
-        className="h-7 w-full rounded-lg"
-        disabled={
-          !workspaceId ||
-          !question.trim() ||
-          isRequestLoading ||
-          isHistoryLoading
-        }
-      >
-        {isLoading ? "Sending..." : "Send message"}
-      </InputGroupButton>
-    </form>
+    <ChatComposer
+      question={question}
+      onQuestionChange={setQuestion}
+      onSubmit={handleSubmit}
+      onKeyDown={handleComposerKeyDown}
+      sending={isLoading}
+      disabled={
+        !workspaceId ||
+        !selectedChatId ||
+        isRequestLoading ||
+        isSessionLoading ||
+        isHistoryLoading ||
+        Boolean(sessionError)
+      }
+    />
   );
 
   if (!workspaceId) {
@@ -192,6 +182,20 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
                     {historyError}
                   </p>
                 )}
+                {sessionError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {sessionError}
+                  </p>
+                )}
+                {isSessionLoading && (
+                  <div
+                    className="flex items-center gap-2 text-sm text-muted-foreground"
+                    role="status"
+                  >
+                    <Spinner className="size-4" />
+                    Loading chat session...
+                  </div>
+                )}
                 <div className="flex size-10 items-center justify-center rounded-lg bg-background">
                   <Search className="size-4" aria-hidden="true" />
                 </div>
@@ -218,7 +222,7 @@ export const Chat = ({ workspaceId }: ChatViewProps) => {
                           <Message align="end">
                             <MessageContent className="max-w-[85%]">
                               <Bubble align="end">
-                                <BubbleContent className="rounded-[18px] bg-neutral-300 px-3 py-2.5 text-sm leading-relaxed text-neutral-900 dark:bg-neutral-700 dark:text-neutral-100">
+                                <BubbleContent className="dark:bg-dark rounded-[18px] px-3 py-2.5 text-sm leading-relaxed text-neutral-900 dark:text-neutral-100 main:bg-neutral-300">
                                   {message.content}
                                 </BubbleContent>
                               </Bubble>
