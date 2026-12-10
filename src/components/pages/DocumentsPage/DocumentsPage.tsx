@@ -11,7 +11,11 @@ import {
 } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 
-import { getWorkspaceDocuments, uploadDocument } from "@/api/documentsApi";
+import {
+  getWorkspaceDocuments,
+  uploadDocument,
+  type WorkspaceDocumentsQueryParams,
+} from "@/api/documentsApi";
 import { UploadFilesDialog } from "@/components/organisms/UploadFilesDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +54,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { WorkspaceDocument } from "@/types/workspaceDocument";
 import { isWorkspaceId } from "@/utils/workspaceId";
 
@@ -58,13 +63,28 @@ export interface DocumentItem {
   filename: string;
   format: string;
   date: string;
+  createdAtMs?: number;
   status: string;
   failureReason?: string | null;
 }
 
+type DocumentSortOption = "date-desc" | "name-asc";
+
+const SORT_QUERY_PARAMS: Record<
+  DocumentSortOption,
+  Pick<WorkspaceDocumentsQueryParams, "sort_by" | "sort_order">
+> = {
+  "date-desc": { sort_by: "created_at", sort_order: "desc" },
+  "name-asc": { sort_by: "filename", sort_order: "asc" },
+};
+
+const POLL_BASE_DELAY_MS = 2000;
+const POLL_MAX_DELAY_MS = 16000;
+
 interface BackendDocumentsState {
   workspaceId: string | null;
   documents: DocumentItem[];
+  total: number;
   isLoading: boolean;
   error: string;
 }
@@ -77,8 +97,15 @@ const mapWorkspaceDocument = (document: WorkspaceDocument): DocumentItem => {
     status = "Error";
   }
 
-  const extension = document.filename.split(".").pop();
+  const dotIndex = document.filename.lastIndexOf(".");
+  const extension =
+    dotIndex > 0 && dotIndex < document.filename.length - 1
+      ? document.filename.slice(dotIndex + 1)
+      : "";
   const createdAt = new Date(document.created_at);
+  const createdAtMs = Number.isNaN(createdAt.getTime())
+    ? 0
+    : createdAt.getTime();
 
   return {
     id: document.id,
@@ -87,10 +114,62 @@ const mapWorkspaceDocument = (document: WorkspaceDocument): DocumentItem => {
     date: Number.isNaN(createdAt.getTime())
       ? ""
       : createdAt.toLocaleDateString(),
+    createdAtMs,
     status,
     failureReason: document.failure_reason,
   };
 };
+
+const sortDocuments = (
+  items: DocumentItem[],
+  sortOption: DocumentSortOption,
+): DocumentItem[] =>
+  items.toSorted((first, second) => {
+    if (sortOption === "name-asc") {
+      return first.filename.localeCompare(second.filename, undefined, {
+        sensitivity: "base",
+      });
+    }
+
+    return (second.createdAtMs ?? 0) - (first.createdAtMs ?? 0);
+  });
+
+const parseSourcePage = (pageParam: string | null): number | null => {
+  const parsed = Number(pageParam);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+};
+
+interface SourceCitationBannerProps {
+  selectedSource?: DocumentItem;
+  sourcePage: number | null;
+}
+
+const SourceCitationBanner = ({
+  selectedSource,
+  sourcePage,
+}: SourceCitationBannerProps) => (
+  <div
+    role="status"
+    className="rounded-lg border bg-background px-4 py-3 text-sm"
+  >
+    {selectedSource ? (
+      <>
+        <p className="font-medium">
+          Selected source: {selectedSource.filename}
+          {sourcePage && ` · Page ${sourcePage}`}
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          The document preview is not available here yet; the selected document
+          is highlighted in the list.
+        </p>
+      </>
+    ) : (
+      <p className="text-muted-foreground">
+        This source could not be found in the current workspace.
+      </p>
+    )}
+  </div>
+);
 
 interface DocumentsPageProps {
   documents?: DocumentItem[];
@@ -106,19 +185,21 @@ export const DocumentsPage = ({
   isLoading,
   handleAttachFiles,
 }: DocumentsPageProps) => {
-  const { workspaceId } = useParams<{ workspaceId: string }>();
+  const { workspaceId: routeWorkspaceId } = useParams<{
+    workspaceId: string;
+  }>();
+  const currentWorkspace = useWorkspaceStore((state) => state.currentWorkspace);
+  const workspaceId = routeWorkspaceId ?? currentWorkspace?.id;
   const validWorkspaceId = isWorkspaceId(workspaceId) ? workspaceId : null;
   const [searchParams] = useSearchParams();
   const sourceDocumentId = searchParams.get("documentId");
-  const parsedSourcePage = Number(searchParams.get("page"));
-  const sourcePage =
-    Number.isInteger(parsedSourcePage) && parsedSourcePage > 0
-      ? parsedSourcePage
-      : null;
+  const sourcePage = parseSourcePage(searchParams.get("page"));
+  const [sortOption, setSortOption] = useState<DocumentSortOption>("date-desc");
   const [backendState, setBackendState] = useState<BackendDocumentsState>(
     () => ({
       workspaceId: validWorkspaceId,
       documents: [],
+      total: 0,
       isLoading: documents === undefined && validWorkspaceId !== null,
       error: "",
     }),
@@ -128,10 +209,13 @@ export const DocumentsPage = ({
     string | null
   >(null);
   const activeWorkspaceIdRef = useRef(validWorkspaceId);
+  const uploadControllerRef = useRef<AbortController | null>(null);
   const hasCurrentBackendState = backendState.workspaceId === validWorkspaceId;
   const backendDocuments = hasCurrentBackendState ? backendState.documents : [];
   const documentError = hasCurrentBackendState ? backendState.error : "";
-  const displayedDocuments = documents ?? backendDocuments;
+  const displayedDocuments = documents
+    ? sortDocuments(documents, sortOption)
+    : sortDocuments(backendDocuments, sortOption);
   const selectedSource = displayedDocuments.find(
     (document) => document.id === sourceDocumentId,
   );
@@ -147,6 +231,10 @@ export const DocumentsPage = ({
 
   useEffect(() => {
     activeWorkspaceIdRef.current = validWorkspaceId;
+    return () => {
+      uploadControllerRef.current?.abort();
+      uploadControllerRef.current = null;
+    };
   }, [validWorkspaceId]);
 
   useEffect(() => {
@@ -164,7 +252,11 @@ export const DocumentsPage = ({
 
     const controller = new AbortController();
 
-    getWorkspaceDocuments(validWorkspaceId, controller.signal)
+    getWorkspaceDocuments(validWorkspaceId, {
+      params: SORT_QUERY_PARAMS[sortOption],
+      signal: controller.signal,
+      suppressErrorToast: true,
+    })
       .then((response) => {
         if (
           !controller.signal.aborted &&
@@ -172,10 +264,14 @@ export const DocumentsPage = ({
         ) {
           setBackendState({
             workspaceId: validWorkspaceId,
-            documents: response.map(mapWorkspaceDocument),
+            documents: response.items.map(mapWorkspaceDocument),
+            total: response.total,
             isLoading: false,
             error: "",
           });
+          useWorkspaceStore
+            .getState()
+            .setWorkspaceDocumentsCount(validWorkspaceId, response.total);
         }
       })
       .catch((error: unknown) => {
@@ -191,6 +287,7 @@ export const DocumentsPage = ({
           workspaceId: validWorkspaceId,
           documents:
             current.workspaceId === validWorkspaceId ? current.documents : [],
+          total: current.workspaceId === validWorkspaceId ? current.total : 0,
           isLoading: false,
           error:
             error instanceof Error
@@ -202,49 +299,63 @@ export const DocumentsPage = ({
     return () => {
       controller.abort();
     };
-  }, [documents, validWorkspaceId]);
+  }, [documents, sortOption, validWorkspaceId]);
 
   const refreshDocuments = useCallback(
-    async (signal?: AbortSignal) => {
-      if (!validWorkspaceId || documents !== undefined) return;
+    async (
+      signal?: AbortSignal,
+      options?: { suppressErrorToast?: boolean },
+    ): Promise<boolean> => {
+      if (!validWorkspaceId || documents !== undefined) return true;
 
       try {
-        const response = await getWorkspaceDocuments(validWorkspaceId, signal);
+        const response = await getWorkspaceDocuments(validWorkspaceId, {
+          params: SORT_QUERY_PARAMS[sortOption],
+          signal,
+          suppressErrorToast: options?.suppressErrorToast ?? true,
+        });
         if (
           signal?.aborted ||
           activeWorkspaceIdRef.current !== validWorkspaceId
         ) {
-          return;
+          return false;
         }
 
         setBackendState({
           workspaceId: validWorkspaceId,
-          documents: response.map(mapWorkspaceDocument),
+          documents: response.items.map(mapWorkspaceDocument),
+          total: response.total,
           isLoading: false,
           error: "",
         });
+        useWorkspaceStore
+          .getState()
+          .setWorkspaceDocumentsCount(validWorkspaceId, response.total);
+        return true;
       } catch (error) {
         if (
           signal?.aborted ||
           activeWorkspaceIdRef.current !== validWorkspaceId ||
           axios.isCancel(error)
         ) {
-          return;
+          return false;
         }
 
         setBackendState((current) => ({
           workspaceId: validWorkspaceId,
           documents:
             current.workspaceId === validWorkspaceId ? current.documents : [],
+          total: current.workspaceId === validWorkspaceId ? current.total : 0,
           isLoading: false,
           error:
             error instanceof Error
               ? error.message
               : "Unable to refresh documents.",
         }));
+        return false;
       }
     },
-    [documents, validWorkspaceId],
+    [documents, sortOption, validWorkspaceId],
   );
 
   useEffect(() => {
@@ -252,16 +363,35 @@ export const DocumentsPage = ({
       return undefined;
     }
 
+    let cancelled = false;
+    let consecutiveFailures = 0;
+    let timeoutId: number | null = null;
     let activeController: AbortController | null = null;
 
-    const intervalId = window.setInterval(() => {
-      activeController?.abort();
-      activeController = new AbortController();
-      refreshDocuments(activeController.signal).catch(() => undefined);
-    }, 2000);
+    const scheduleNextPoll = () => {
+      if (cancelled) return;
+      const delay = Math.min(
+        POLL_MAX_DELAY_MS,
+        POLL_BASE_DELAY_MS * 2 ** consecutiveFailures,
+      );
+      timeoutId = window.setTimeout(async () => {
+        activeController = new AbortController();
+        const ok = await refreshDocuments(activeController.signal, {
+          suppressErrorToast: true,
+        });
+        if (cancelled) return;
+        consecutiveFailures = ok ? 0 : Math.min(consecutiveFailures + 1, 3);
+        scheduleNextPoll();
+      }, delay);
+    };
+
+    scheduleNextPoll();
 
     return () => {
-      window.clearInterval(intervalId);
+      cancelled = true;
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
       activeController?.abort();
     };
   }, [hasPendingDocuments, refreshDocuments]);
@@ -269,6 +399,7 @@ export const DocumentsPage = ({
   const attachFiles = async (
     files: File[],
     onProgress: (file: File, percentage: number) => void,
+    onFileError?: (file: File, message: string) => void,
   ) => {
     if (!validWorkspaceId) {
       throw new Error("Workspace is not ready yet. Please try again.");
@@ -283,51 +414,92 @@ export const DocumentsPage = ({
     }
 
     const uploadWorkspaceId = validWorkspaceId;
-    const uploaded = await files.reduce<Promise<WorkspaceDocument[]>>(
-      async (previousUploads, file) => {
-        const uploadedDocuments = await previousUploads;
-        if (activeWorkspaceIdRef.current !== uploadWorkspaceId) {
-          return uploadedDocuments;
-        }
+    const controller = new AbortController();
+    uploadControllerRef.current = controller;
+    const isUploadCancelled = () =>
+      controller.signal.aborted ||
+      activeWorkspaceIdRef.current !== uploadWorkspaceId;
 
+    const uploaded: WorkspaceDocument[] = [];
+    let currentDocuments =
+      backendState.workspaceId === uploadWorkspaceId
+        ? backendState.documents
+        : [];
+    let currentTotal =
+      backendState.workspaceId === uploadWorkspaceId ? backendState.total : 0;
+
+    const recordUploadedDocument = (document: WorkspaceDocument) => {
+      uploaded.push(document);
+      const byId = new Map(
+        currentDocuments.map((currentDocument) => [
+          currentDocument.id,
+          currentDocument,
+        ]),
+      );
+      const isNewDocument = !byId.has(document.id);
+      byId.set(document.id, mapWorkspaceDocument(document));
+      currentDocuments = Array.from(byId.values());
+      currentTotal = isNewDocument
+        ? Math.max(currentTotal + 1, currentDocuments.length)
+        : Math.max(currentTotal, currentDocuments.length);
+
+      setBackendState({
+        workspaceId: uploadWorkspaceId,
+        documents: currentDocuments,
+        total: currentTotal,
+        isLoading: false,
+        error: "",
+      });
+      useWorkspaceStore
+        .getState()
+        .setWorkspaceDocumentsCount(uploadWorkspaceId, currentTotal);
+    };
+
+    const uploadSingleFile = async (file: File) => {
+      if (isUploadCancelled()) return;
+
+      try {
         const document = await uploadDocument(
           uploadWorkspaceId,
           file,
           (percentage) => onProgress(file, percentage),
+          controller.signal,
         );
-        if (activeWorkspaceIdRef.current !== uploadWorkspaceId) {
-          return [...uploadedDocuments, document];
+
+        if (isUploadCancelled()) return;
+
+        onProgress(file, 100);
+        recordUploadedDocument(document);
+      } catch (error) {
+        if (controller.signal.aborted || axios.isCancel(error)) {
+          return;
         }
 
-        const nextDocuments = [...uploadedDocuments, document];
-        setBackendState((current) => {
-          if (activeWorkspaceIdRef.current !== uploadWorkspaceId) {
-            return current;
-          }
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Unable to upload this file.";
 
-          const byId = new Map(
-            (current.workspaceId === uploadWorkspaceId
-              ? current.documents
-              : []
-            ).map((currentDocument) => [currentDocument.id, currentDocument]),
-          );
-          byId.set(document.id, mapWorkspaceDocument(document));
-          return {
-            workspaceId: uploadWorkspaceId,
-            documents: Array.from(byId.values()),
-            isLoading: false,
-            error: "",
-          };
-        });
-        return nextDocuments;
-      },
-      Promise.resolve([]),
-    );
+        if (onFileError) {
+          onFileError(file, message);
+        } else {
+          throw error;
+        }
+      }
+    };
 
-    if (
-      uploaded.length > 0 &&
-      activeWorkspaceIdRef.current === uploadWorkspaceId
-    ) {
+    try {
+      await files.reduce(async (previousUpload, file) => {
+        await previousUpload;
+        await uploadSingleFile(file);
+      }, Promise.resolve());
+    } finally {
+      if (uploadControllerRef.current === controller) {
+        uploadControllerRef.current = null;
+      }
+    }
+
+    if (uploaded.length > 0 && !isUploadCancelled()) {
       await refreshDocuments();
     }
   };
@@ -336,7 +508,7 @@ export const DocumentsPage = ({
     documentState = (
       <div className="flex flex-1 items-center justify-center">
         <p role="alert" className="text-sm text-destructive">
-          This workspace link is invalid. Return to Documents to open a valid
+          This workspace link is invalid. Return to Workspaces to open a valid
           workspace.
         </p>
       </div>
@@ -384,6 +556,7 @@ export const DocumentsPage = ({
         <Button
           type="button"
           className="gap-1.5 rounded-lg"
+          disabled={!validWorkspaceId}
           onClick={() => setIsUploadDialogOpen(true)}
         >
           <Plus aria-hidden="true" />
@@ -392,28 +565,11 @@ export const DocumentsPage = ({
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 bg-muted/40 px-10 py-6 main:bg-transparent">
-        {sourceDocumentId && (
-          <div
-            role="status"
-            className="rounded-lg border bg-background px-4 py-3 text-sm"
-          >
-            {selectedSource ? (
-              <>
-                <p className="font-medium">
-                  Selected source: {selectedSource.filename}
-                  {sourcePage && ` · Page ${sourcePage}`}
-                </p>
-                <p className="mt-1 text-muted-foreground">
-                  The document preview is not available here yet; the selected
-                  document is highlighted in the list.
-                </p>
-              </>
-            ) : (
-              <p className="text-muted-foreground">
-                This source could not be found in the current workspace.
-              </p>
-            )}
-          </div>
+        {sourceDocumentId && !displayedLoading && (
+          <SourceCitationBanner
+            selectedSource={selectedSource}
+            sourcePage={sourcePage}
+          />
         )}
         <div className="relative">
           {documentError && (
@@ -545,7 +701,14 @@ export const DocumentsPage = ({
               sideOffset={8}
               className="max-w-32 rounded-lg p-1"
             >
-              <DropdownMenuRadioGroup>
+              <DropdownMenuRadioGroup
+                value={sortOption}
+                onValueChange={(value: unknown) => {
+                  if (value === "name-asc" || value === "date-desc") {
+                    setSortOption(value);
+                  }
+                }}
+              >
                 <DropdownMenuRadioItem
                   value="name-asc"
                   className="rounded-lg px-2 py-1 text-sm"

@@ -1,8 +1,16 @@
 import { Check, Copy } from "lucide-react";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 
 import { Button } from "@/components/ui/button";
+
+const COPY_FEEDBACK_RESET_MS = 2000;
 
 const getTextContent = (node: ReactNode): string => {
   if (typeof node === "string" || typeof node === "number") {
@@ -25,7 +33,27 @@ const CodeBlock = ({ children }: ComponentProps<"pre">) => {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
     "idle",
   );
+  const resetTimerRef = useRef<number | null>(null);
   const code = getTextContent(children).replace(/\n$/u, "");
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleCopyReset = () => {
+    if (resetTimerRef.current !== null) {
+      window.clearTimeout(resetTimerRef.current);
+    }
+
+    resetTimerRef.current = window.setTimeout(() => {
+      setCopyState("idle");
+      resetTimerRef.current = null;
+    }, COPY_FEEDBACK_RESET_MS);
+  };
 
   const copyCode = async () => {
     try {
@@ -34,6 +62,8 @@ const CodeBlock = ({ children }: ComponentProps<"pre">) => {
     } catch {
       setCopyState("failed");
     }
+
+    scheduleCopyReset();
   };
 
   const copyLabel = {
@@ -57,7 +87,7 @@ const CodeBlock = ({ children }: ComponentProps<"pre">) => {
           {copyLabel}
         </Button>
       </div>
-      <pre className="max-w-full overflow-x-auto p-3 text-xs leading-relaxed">
+      <pre className="max-w-full overflow-x-auto p-3 text-xs leading-relaxed [&_code]:rounded-none [&_code]:bg-transparent [&_code]:p-0 [&_code]:whitespace-pre [&_code]:text-inherit">
         {children}
       </pre>
     </div>

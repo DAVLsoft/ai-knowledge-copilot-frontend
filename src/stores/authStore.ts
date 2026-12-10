@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import { useChatStore } from "@/stores/chatStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { User } from "@/types/user";
 
 type Status = "loading" | "authenticated" | "unauthenticated";
@@ -50,7 +52,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     }),
   setStatus: (status: Status) => set({ status }),
   setUser: (user) => set({ user }),
-  logout: () =>
+  logout: () => {
+    useChatStore.getState().reset();
+    useWorkspaceStore.getState().reset();
     set((state) => ({
       accessToken: null,
       accessTokenExpiresAt: null,
@@ -58,5 +62,6 @@ export const useAuthStore = create<AuthState>((set) => ({
       sessionVersion: state.sessionVersion + 1,
       user: null,
       status: "unauthenticated",
-    })),
+    }));
+  },
 }));

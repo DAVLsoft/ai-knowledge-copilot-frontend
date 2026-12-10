@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 import { Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { UploadFileRow } from "@/components/molecules/UploadFileRow/UploadFileRow";
 import { Button } from "@/components/ui/button";
@@ -23,11 +23,13 @@ interface UploadFilesDialogProps {
   onAttachFiles?: (
     files: File[],
     onProgress: (file: File, percentage: number) => void,
+    onFileError?: (file: File, message: string) => void,
   ) => void | Promise<void>;
 }
 
 const isAcceptedFile = async (file: File) => {
-  const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+  const dotIndex = file.name.lastIndexOf(".");
+  const extension = dotIndex > 0 ? file.name.slice(dotIndex).toLowerCase() : "";
   if (!ACCEPTED_EXTENSIONS.includes(extension)) {
     return false;
   }
@@ -88,7 +90,7 @@ const isAcceptedFile = async (file: File) => {
   }
 
   const decoder = new TextDecoder();
-  const requiredEntries = new Set(["[Content_Types].xml", "word/document.xml"]);
+  const requiredEntries = new Set(["[content_types].xml", "word/document.xml"]);
   let offset = centralDirectoryOffset;
 
   for (let entry = 0; entry < entryCount; entry += 1) {
@@ -108,9 +110,9 @@ const isAcceptedFile = async (file: File) => {
       return false;
     }
 
-    const fileName = decoder.decode(
-      new Uint8Array(bytes, offset + 46, fileNameLength),
-    );
+    const fileName = decoder
+      .decode(new Uint8Array(bytes, offset + 46, fileNameLength))
+      .toLowerCase();
     requiredEntries.delete(fileName);
     offset = entryEnd;
   }
@@ -124,8 +126,13 @@ export const UploadFilesDialog = ({
   onAttachFiles,
 }: UploadFilesDialogProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<Map<File, number>>(
+    () => new Map(),
+  );
+  const [fileErrors, setFileErrors] = useState<Map<File, string>>(
     () => new Map(),
   );
   const [activeFile, setActiveFile] = useState<File | null>(null);
@@ -133,7 +140,18 @@ export const UploadFilesDialog = ({
   const [hasUploaded, setHasUploaded] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState("");
-  const [uploadError, setUploadError] = useState("");
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const isMounted = () => isMountedRef.current;
 
   const wait = async (duration: number) => {
     await new Promise<void>((resolve) => {
@@ -142,11 +160,12 @@ export const UploadFilesDialog = ({
   };
 
   const uploadOneFile = async (file: File, percentage = 5): Promise<void> => {
-    if (percentage > 100) {
+    if (percentage > 100 || !isMounted()) {
       return;
     }
 
     await wait(100);
+    if (!isMounted()) return;
     setUploadProgress((currentProgress) => {
       const nextProgress = new Map(currentProgress);
       nextProgress.set(file, percentage);
@@ -156,60 +175,112 @@ export const UploadFilesDialog = ({
   };
 
   const closeDialog = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     onOpenChange(false);
     setSelectedFiles([]);
     setUploadProgress(new Map());
+    setFileErrors(new Map());
     setActiveFile(null);
     setIsUploading(false);
     setHasUploaded(false);
     setError("");
-    setUploadError("");
     setIsDragging(false);
   };
 
   const uploadFiles = async (files: File[]): Promise<boolean> => {
-    if (files.length === 0) {
-      return false;
+    const pendingFiles = files.filter(
+      (file) => (uploadProgress.get(file) ?? 0) < 100,
+    );
+
+    if (pendingFiles.length === 0) {
+      return files.length > 0;
     }
 
     setError("");
-    setUploadError("");
+    setFileErrors((currentErrors) => {
+      const nextErrors = new Map(currentErrors);
+      pendingFiles.forEach((file) => nextErrors.delete(file));
+      return nextErrors;
+    });
     setIsUploading(true);
     setHasUploaded(false);
-    setActiveFile(files[0]);
+    setActiveFile(pendingFiles[0]);
     setUploadProgress((currentProgress) => {
       const nextProgress = new Map(currentProgress);
-      files.forEach((file) => nextProgress.set(file, 0));
+      pendingFiles.forEach((file) => nextProgress.set(file, 0));
       return nextProgress;
     });
 
+    const failedFiles = new Map<File, string>();
+    const completedFiles = new Set<File>();
+
     try {
       if (onAttachFiles) {
-        await onAttachFiles(files, (file, percentage) => {
-          if (!Number.isFinite(percentage) || !files.includes(file)) {
-            return;
-          }
+        await onAttachFiles(
+          pendingFiles,
+          (file, percentage) => {
+            if (
+              !isMountedRef.current ||
+              !Number.isFinite(percentage) ||
+              !pendingFiles.includes(file)
+            ) {
+              return;
+            }
 
-          const progress = Math.max(0, Math.min(100, percentage));
-          const fileIndex = files.indexOf(file);
-          setActiveFile(progress < 100 ? file : (files[fileIndex + 1] ?? null));
-          setUploadProgress((currentProgress) => {
-            const nextProgress = new Map(currentProgress);
-            nextProgress.set(file, progress);
-            return nextProgress;
-          });
-        });
+            const progress = Math.max(0, Math.min(100, percentage));
+            if (progress >= 100) {
+              completedFiles.add(file);
+            }
+            const fileIndex = pendingFiles.indexOf(file);
+            setActiveFile(
+              progress < 100 ? file : (pendingFiles[fileIndex + 1] ?? null),
+            );
+            setUploadProgress((currentProgress) => {
+              const nextProgress = new Map(currentProgress);
+              nextProgress.set(file, progress);
+              return nextProgress;
+            });
+          },
+          (file, message) => {
+            failedFiles.set(file, message);
+            if (!isMountedRef.current) return;
+
+            setFileErrors((currentErrors) => {
+              const nextErrors = new Map(currentErrors);
+              nextErrors.set(file, message);
+              return nextErrors;
+            });
+            setUploadProgress((currentProgress) => {
+              const nextProgress = new Map(currentProgress);
+              nextProgress.set(file, 0);
+              return nextProgress;
+            });
+          },
+        );
       } else {
-        await files.reduce(async (previousUpload, file) => {
+        await pendingFiles.reduce(async (previousUpload, file) => {
           await previousUpload;
+          if (!isMounted()) return;
           setActiveFile(file);
           await uploadOneFile(file);
+          completedFiles.add(file);
         }, Promise.resolve());
+      }
+
+      if (!isMounted()) return false;
+
+      if (failedFiles.size > 0) {
+        setActiveFile(null);
+        setIsUploading(false);
+        return false;
       }
 
       setUploadProgress((currentProgress) => {
         const nextProgress = new Map(currentProgress);
-        files.forEach((file) => nextProgress.set(file, 100));
+        pendingFiles.forEach((file) => nextProgress.set(file, 100));
         return nextProgress;
       });
       setActiveFile(null);
@@ -217,54 +288,71 @@ export const UploadFilesDialog = ({
       setHasUploaded(true);
       return true;
     } catch (uploadFailure) {
-      setUploadError(
+      if (!isMountedRef.current) return false;
+
+      const message =
         uploadFailure instanceof Error
           ? uploadFailure.message
-          : "Unable to upload selected files.",
-      );
+          : "Unable to upload selected files.";
+
+      setFileErrors((currentErrors) => {
+        const nextErrors = new Map(currentErrors);
+        pendingFiles.forEach((file) => {
+          if (!completedFiles.has(file) && !nextErrors.has(file)) {
+            nextErrors.set(file, message);
+          }
+        });
+        return nextErrors;
+      });
       setActiveFile(null);
       setIsUploading(false);
       return false;
     }
   };
 
+  const validateSingleFile = async (
+    file: File,
+  ): Promise<{ acceptedFile: File | null; rejectedFile: string | null }> => {
+    if (file.size > MAX_FILE_SIZE) {
+      return {
+        acceptedFile: null,
+        rejectedFile: `${file.name}: file must be 10 MB or smaller.`,
+      };
+    }
+
+    try {
+      if (await isAcceptedFile(file)) {
+        return { acceptedFile: file, rejectedFile: null };
+      }
+
+      return {
+        acceptedFile: null,
+        rejectedFile: `${file.name}: only valid PDF and DOCX files are supported.`,
+      };
+    } catch {
+      return {
+        acceptedFile: null,
+        rejectedFile: `${file.name}: the file could not be read.`,
+      };
+    }
+  };
+
   const addFiles = async (files: FileList | File[]) => {
     const acceptedFiles: File[] = [];
     const rejectedFiles: string[] = [];
-    const validationResults = await Promise.all(
-      Array.from(files).map(async (file) => {
-        if (file.size > MAX_FILE_SIZE) {
-          return {
-            acceptedFile: null,
-            rejectedFile: `${file.name}: file must be 10 MB or smaller.`,
-          };
-        }
 
-        try {
-          if (await isAcceptedFile(file)) {
-            return { acceptedFile: file, rejectedFile: null };
-          }
-          return {
-            acceptedFile: null,
-            rejectedFile: `${file.name}: only valid PDF and DOCX files are supported.`,
-          };
-        } catch {
-          return {
-            acceptedFile: null,
-            rejectedFile: `${file.name}: the file could not be read.`,
-          };
-        }
-      }),
-    );
-
-    for (const result of validationResults) {
+    await Array.from(files).reduce(async (previousValidation, file) => {
+      await previousValidation;
+      const result = await validateSingleFile(file);
       if (result.acceptedFile) {
         acceptedFiles.push(result.acceptedFile);
       }
       if (result.rejectedFile) {
         rejectedFiles.push(result.rejectedFile);
       }
-    }
+    }, Promise.resolve());
+
+    if (!isMounted()) return;
 
     if (acceptedFiles.length > 0) {
       const newFiles = acceptedFiles.filter(
@@ -281,11 +369,10 @@ export const UploadFilesDialog = ({
         setSelectedFiles((currentFiles) => [...currentFiles, ...newFiles]);
         setUploadProgress((currentProgress) => {
           const nextProgress = new Map(currentProgress);
-          newFiles.forEach((file) => nextProgress.set(file, 100));
+          newFiles.forEach((file) => nextProgress.set(file, 0));
           return nextProgress;
         });
-        setHasUploaded(true);
-        setUploadError("");
+        setHasUploaded(false);
       }
     }
 
@@ -294,23 +381,33 @@ export const UploadFilesDialog = ({
 
   const handleAttach = async () => {
     const uploaded = await uploadFiles(selectedFiles);
-    if (uploaded) {
-      await new Promise<void>((resolve) => {
-        window.setTimeout(resolve, 500);
-      });
-      closeDialog();
+    if (uploaded && isMountedRef.current) {
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        if (isMountedRef.current) {
+          closeDialog();
+        }
+      }, 500);
     }
   };
 
-  let selectedFilesStatus = `${selectedFiles.length} ${
-    selectedFiles.length === 1 ? "file" : "files"
-  } waiting to upload`;
+  const pendingCount = selectedFiles.filter(
+    (file) => (uploadProgress.get(file) ?? 0) < 100,
+  ).length;
+
+  let selectedFilesStatus = `${pendingCount} ${
+    pendingCount === 1 ? "file" : "files"
+  } ready to upload`;
   if (isUploading) {
     selectedFilesStatus = `Uploading ${
-      selectedFiles.length === 1 ? "file" : "files"
+      pendingCount === 1 ? "file" : "files"
     }...`;
-  } else if (hasUploaded) {
-    selectedFilesStatus = "All files are ready to attach";
+  } else if (hasUploaded || (selectedFiles.length > 0 && pendingCount === 0)) {
+    selectedFilesStatus = "All files uploaded";
+  } else if (fileErrors.size > 0) {
+    selectedFilesStatus = `${fileErrors.size} ${
+      fileErrors.size === 1 ? "file" : "files"
+    } failed to upload`;
   }
 
   return (
@@ -324,7 +421,7 @@ export const UploadFilesDialog = ({
         }
       }}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent showCloseButton={false} className="max-w-md">
         <div className="relative p-4 pr-14">
           <DialogTitle>Upload and attach files</DialogTitle>
           <DialogDescription className="mt-2">
@@ -429,7 +526,7 @@ export const UploadFilesDialog = ({
                     percentage={Math.round(uploadProgress.get(file) ?? 0)}
                     isActive={activeFile === file}
                     isUploading={isUploading}
-                    uploadError={uploadError}
+                    uploadError={fileErrors.get(file) ?? ""}
                     onRemove={() => {
                       const remainingFiles = selectedFiles.filter(
                         (currentFile) => currentFile !== file,
@@ -439,6 +536,11 @@ export const UploadFilesDialog = ({
                         const nextProgress = new Map(currentProgress);
                         nextProgress.delete(file);
                         return nextProgress;
+                      });
+                      setFileErrors((currentErrors) => {
+                        const nextErrors = new Map(currentErrors);
+                        nextErrors.delete(file);
+                        return nextErrors;
                       });
                       setHasUploaded(
                         remainingFiles.length > 0 &&
@@ -469,7 +571,9 @@ export const UploadFilesDialog = ({
             disabled={selectedFiles.length === 0 || isUploading}
             onClick={handleAttach}
           >
-            {`Attach ${selectedFiles.length > 1 ? "files" : "file"}`}
+            {fileErrors.size > 0
+              ? `Retry ${pendingCount > 1 ? "files" : "file"}`
+              : `Attach ${selectedFiles.length > 1 ? "files" : "file"}`}
           </Button>
         </div>
       </DialogContent>

@@ -1,22 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
 import { getCurrentUser, refreshAccessToken } from "@/api/authAPI";
 import { subscribeAuthSync } from "@/api/authSync";
 import { DocumentsPage } from "@/components/pages/DocumentsPage";
 import { LoginPage } from "@/components/pages/LoginPage";
+import { NewChatPage } from "@/components/pages/NewChatPage";
 import { NotFoundPage } from "@/components/pages/NotFoundPage";
 import { RegisterPage } from "@/components/pages/RegisterPage";
+import { WorkspacesPage } from "@/components/pages/WorkspacesPage";
 import { AuthTemplate } from "@/components/templates/AuthTemplate";
 import { WorkspaceTemplate } from "@/components/templates/WorkspaceTemplate";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
 import { GuestRoute } from "@/routes/GuestRoute";
 import { ProtectedRoute } from "@/routes/ProtectedRoute";
-import { WorkspaceDocumentsRedirect } from "@/routes/WorkspaceDocumentsRedirect";
-import { WorkspaceIdRoute } from "@/routes/WorkspaceIdRoute/WorkspaceIdRoute";
+import { WorkspaceBootstrap } from "@/routes/WorkspaceBootstrap";
+import { WorkspaceEntryRedirect } from "@/routes/WorkspaceEntryRedirect";
 import { useAuthStore } from "@/stores/authStore";
+import { useChatStore } from "@/stores/chatStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { User } from "@/types/user";
 
 const BOOTSTRAP_REFRESH_TIMEOUT_MS = 5_000;
@@ -76,24 +86,42 @@ const bootstrapAuth = async (): Promise<BootstrapResult> => {
   }
 };
 
-import { NewChatPage } from "./components/pages/NewChatPage/NewChatPage";
+const WorkspaceIndexRedirect = () => {
+  const { workspaceId } = useParams<{ workspaceId: string }>();
+  const workspace = useWorkspaceStore((state) =>
+    state.workspaces.find((item) => item.id === workspaceId),
+  );
+
+  if (!workspace) {
+    return <Navigate to={ROUTES.workspaces} replace />;
+  }
+
+  return <Navigate to={ROUTES.workspaceDefault(workspace)} replace />;
+};
 
 export const App = () => {
-  const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
   const bootstrapRequest = useRef<Promise<BootstrapResult> | null>(null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
   useEffect(() => {
-    return subscribeAuthSync(() => {
-      // Account changed in another tab; reset route to avoid stale workspace URLs.
-      navigate(ROUTES.documents, { replace: true });
+    return subscribeAuthSync({
+      onLoggedIn: () => {
+        setBootstrapError(null);
+      },
+      onAccountChanged: () => {
+        // Account changed in another tab; clear cached workspaces and chats and reset route.
+        useChatStore.getState().reset();
+        useWorkspaceStore.getState().reset();
+        navigate(ROUTES.home, { replace: true });
+      },
     });
   }, [navigate]);
 
   useEffect(() => {
     let cancelled = false;
+    const startSessionVersion = useAuthStore.getState().sessionVersion;
 
     bootstrapRequest.current ??= bootstrapAuth();
 
@@ -101,10 +129,18 @@ export const App = () => {
       .then((result) => {
         if (cancelled) return;
 
+        const currentAuth = useAuthStore.getState();
+        if (
+          currentAuth.sessionVersion !== startSessionVersion ||
+          currentAuth.status === "authenticated"
+        ) {
+          return;
+        }
+
         if (result.kind === "authenticated") {
           setBootstrapError(null);
-          useAuthStore.getState().setUser(result.user);
-          useAuthStore.getState().setStatus("authenticated");
+          currentAuth.setUser(result.user);
+          currentAuth.setStatus("authenticated");
           return;
         }
 
@@ -114,22 +150,30 @@ export const App = () => {
         }
 
         setBootstrapError(null);
-        logout();
+        currentAuth.logout();
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
-          setBootstrapError(
-            error instanceof Error
-              ? error.message
-              : "Unable to restore your session. Please try again.",
-          );
+        if (cancelled) return;
+
+        const currentAuth = useAuthStore.getState();
+        if (
+          currentAuth.sessionVersion !== startSessionVersion ||
+          currentAuth.status === "authenticated"
+        ) {
+          return;
         }
+
+        setBootstrapError(
+          error instanceof Error
+            ? error.message
+            : "Unable to restore your session. Please try again.",
+        );
       });
 
     return () => {
       cancelled = true;
     };
-  }, [bootstrapAttempt, logout]);
+  }, [bootstrapAttempt]);
 
   const handleRetryBootstrap = useCallback(() => {
     bootstrapRequest.current = null;
@@ -153,7 +197,7 @@ export const App = () => {
             variant="outline"
             onClick={() => {
               setBootstrapError(null);
-              logout();
+              useAuthStore.getState().logout();
             }}
           >
             Go to login
@@ -166,10 +210,6 @@ export const App = () => {
   return (
     <Routes>
       <Route element={<GuestRoute />}>
-        <Route
-          path={ROUTES.home}
-          element={<Navigate to={ROUTES.login} replace />}
-        />
         <Route element={<AuthTemplate />}>
           <Route path={ROUTES.login} element={<LoginPage />} />
           <Route path={ROUTES.register} element={<RegisterPage />} />
@@ -177,22 +217,19 @@ export const App = () => {
       </Route>
 
       <Route element={<ProtectedRoute />}>
-        <Route element={<WorkspaceTemplate />}>
-          <Route
-            path={ROUTES.documents}
-            element={<WorkspaceDocumentsRedirect />}
-          />
-          <Route
-            path={ROUTES.chat}
-            element={<WorkspaceDocumentsRedirect destination="chat" />}
-          />
-          <Route element={<WorkspaceIdRoute destination="documents" />}>
+        <Route element={<WorkspaceBootstrap />}>
+          <Route path={ROUTES.home} element={<WorkspaceEntryRedirect />} />
+          <Route path={ROUTES.workspaces} element={<WorkspacesPage />} />
+
+          <Route element={<WorkspaceTemplate />}>
+            <Route
+              path={ROUTES.workspacePattern}
+              element={<WorkspaceIndexRedirect />}
+            />
             <Route
               path={ROUTES.workspaceDocumentsPattern}
               element={<DocumentsPage />}
             />
-          </Route>
-          <Route element={<WorkspaceIdRoute destination="chat" />}>
             <Route
               path={ROUTES.workspaceChatPattern}
               element={<NewChatPage />}

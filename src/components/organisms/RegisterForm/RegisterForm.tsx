@@ -4,7 +4,8 @@ import { useForm, type SubmitHandler } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
-import { registerUser } from "@/api/authAPI";
+import { loginUser, registerUser } from "@/api/authAPI";
+import { broadcastLogin } from "@/api/authSync";
 import { Logo } from "@/components/atoms/Logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +31,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import fieldValidation from "@/constants/fieldValidation";
 import { ROUTES } from "@/constants/routes";
+import { useAuthStore } from "@/stores/authStore";
 
 type RegisterFormValues = {
   email: string;
@@ -38,6 +40,7 @@ type RegisterFormValues = {
 };
 
 export const RegisterForm = () => {
+  const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const {
     register,
@@ -52,8 +55,6 @@ export const RegisterForm = () => {
     },
   });
 
-  const navigate = useNavigate();
-
   const onSubmit: SubmitHandler<RegisterFormValues> = async (data) => {
     try {
       await registerUser(data);
@@ -63,7 +64,38 @@ export const RegisterForm = () => {
         type: "success",
       });
 
-      navigate(ROUTES.login, { replace: true });
+      try {
+        const { username, password } = data;
+        const response = await loginUser(username, password);
+
+        useAuthStore
+          .getState()
+          .setAccessToken(response.access_token, response.expires_in);
+        useAuthStore.getState().setUser(response.user);
+        useAuthStore.getState().setStatus("authenticated");
+
+        broadcastLogin(
+          response.user,
+          response.access_token,
+
+          useAuthStore.getState().accessTokenExpiresAt,
+        );
+
+        toast.add({
+          title: "Successfully logged in!",
+          type: "success",
+        });
+      } catch (error) {
+        toast.add({
+          title: "Account created. Please log in.",
+          description:
+            error instanceof Error
+              ? error.message
+              : "Automatic sign-in failed. Please log in with your new credentials.",
+          type: "warning",
+        });
+        navigate(ROUTES.login, { replace: true });
+      }
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 409) {
@@ -132,9 +164,7 @@ export const RegisterForm = () => {
                 {...register("email", fieldValidation.register.email)}
                 placeholder="Enter your email address"
                 aria-invalid={errors.email ? true : undefined}
-                aria-describedby={
-                  errors.email ? "email-error" : "email-description"
-                }
+                aria-describedby={errors.email ? "email-error" : undefined}
               />
               {errors.email && (
                 <FieldError id="email-error">{errors.email.message}</FieldError>
@@ -152,7 +182,7 @@ export const RegisterForm = () => {
                 placeholder="Enter your username"
                 aria-invalid={errors.username ? true : undefined}
                 aria-describedby={
-                  errors.username ? "username-error" : "username-description"
+                  errors.username ? "username-error" : undefined
                 }
               />
               {errors.username && (
@@ -176,7 +206,7 @@ export const RegisterForm = () => {
                   {...register("password", fieldValidation.register.password)}
                   aria-invalid={errors.password ? true : undefined}
                   aria-describedby={
-                    errors.password ? "password-error" : "password-description"
+                    errors.password ? "password-error" : undefined
                   }
                 />
                 <InputGroupButton

@@ -2,9 +2,9 @@ const fieldValidation = {
   login: {
     username: {
       required: "Username or email is required",
-      minLength: {
-        value: 4,
-        message: "Must be at least 4 characters",
+      maxLength: {
+        value: 320,
+        message: "Must be 320 characters or fewer",
       },
       setValueAs: (value: string) => value.trim(),
       validate: (value: string) => {
@@ -15,10 +15,7 @@ const fieldValidation = {
           );
         }
 
-        return (
-          /^[a-zA-Z0-9_]{4,}$/u.test(value) ||
-          "Username must be at least 4 characters"
-        );
+        return value.length > 0 || "Username or email is required";
       },
     },
     password: {
@@ -28,6 +25,10 @@ const fieldValidation = {
   register: {
     email: {
       required: "Email is required",
+      maxLength: {
+        value: 320,
+        message: "Email must be 320 characters or fewer",
+      },
       setValueAs: (value: string) => value.trim(),
       validate: (value: string) => {
         return (
@@ -41,6 +42,10 @@ const fieldValidation = {
       minLength: {
         value: 4,
         message: "Username must be at least 4 characters",
+      },
+      maxLength: {
+        value: 150,
+        message: "Username must be 150 characters or fewer",
       },
       setValueAs: (value: string) => value.trim(),
       pattern: {

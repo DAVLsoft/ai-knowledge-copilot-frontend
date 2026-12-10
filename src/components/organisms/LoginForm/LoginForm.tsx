@@ -30,10 +30,9 @@ import {
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
 import fieldValidation from "@/constants/fieldValidation";
-import { ROUTES } from "@/constants/routes";
 import { useAuthStore } from "@/stores/authStore";
 
-type LoginFormValues = {
+export type LoginFormValues = {
   username: string;
   password: string;
 };
@@ -199,10 +198,7 @@ export const LoginForm = () => {
               )}
               <FieldDescription className="text-center">
                 Don&apos;t have an account?{" "}
-                <Link
-                  to={ROUTES.register}
-                  className="font-medium text-foreground"
-                >
+                <Link to="/register" className="font-medium text-foreground">
                   Create account
                 </Link>
               </FieldDescription>

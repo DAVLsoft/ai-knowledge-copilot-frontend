@@ -15,8 +15,13 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { useSidebar } from "@/components/ui/sidebar-context";
+import type { User } from "@/types/user";
 
-export const NavUser = ({ user }: { user: { name: string } }) => {
+type Props = {
+  user: User | null;
+};
+
+export const NavUser = ({ user }: Props) => {
   const { isMobile } = useSidebar();
   const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
 
@@ -39,7 +44,7 @@ export const NavUser = ({ user }: { user: { name: string } }) => {
               </Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium group-data-[collapsible=icon]:hidden">
-                  {user.name}
+                  {user?.username}
                 </span>
               </div>
               <ChevronsUpDown className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />

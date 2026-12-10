@@ -11,13 +11,11 @@ import type { RefreshResponse } from "@/types/auth";
 
 // In development, use the Vite proxy to avoid browser CORS restrictions.
 // Set VITE_API_URL to an absolute HTTP(S) backend URL for deployments.
-// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
 const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
 export const apiBaseURL = (() => {
   if (!configuredApiUrl) return "/api/v1";
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
     const url = new URL(configuredApiUrl);
     if (url.protocol !== "http:" && url.protocol !== "https:") {
       throw new Error();
@@ -83,7 +81,10 @@ type RefreshOptions = {
   timeout?: number;
 };
 
-let refreshPromise: Promise<string> | null = null;
+let activeRefresh: {
+  sessionVersion: number;
+  promise: Promise<string>;
+} | null = null;
 
 const performLockedRefresh = async (
   startSessionVersion: number,
@@ -177,7 +178,16 @@ export const refreshAccessTokenOnce = async (
   const startSessionVersion = initialStore.sessionVersion;
   const lockRequestedAt = Date.now();
 
-  refreshPromise ??= withCrossTabRefreshLock(async () =>
+  if (activeRefresh?.sessionVersion === startSessionVersion) {
+    return activeRefresh.promise;
+  }
+
+  const refreshEntry = {
+    sessionVersion: startSessionVersion,
+    promise: Promise.resolve(""),
+  };
+
+  refreshEntry.promise = withCrossTabRefreshLock(async () =>
     performLockedRefresh(
       startSessionVersion,
       lockRequestedAt,
@@ -185,8 +195,11 @@ export const refreshAccessTokenOnce = async (
       timeout,
     ),
   ).finally(() => {
-    refreshPromise = null;
+    if (activeRefresh === refreshEntry) {
+      activeRefresh = null;
+    }
   });
 
-  return refreshPromise;
+  activeRefresh = refreshEntry;
+  return refreshEntry.promise;
 };

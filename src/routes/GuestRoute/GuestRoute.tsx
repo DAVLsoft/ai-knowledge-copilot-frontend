@@ -26,7 +26,7 @@ const getRedirectTarget = (state: unknown): string => {
     return `${pathname}${from?.search ?? ""}${from?.hash ?? ""}`;
   }
 
-  return ROUTES.documents;
+  return ROUTES.home;
 };
 
 export const GuestRoute = () => {
