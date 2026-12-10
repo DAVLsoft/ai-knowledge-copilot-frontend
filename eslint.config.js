@@ -11,7 +11,7 @@ import tseslint from "typescript-eslint";
 export default defineConfig([
   eslintJs.configs.all,
   ...tseslint.configs.all,
-  globalIgnores(["dist", "src/components/ui"]),
+  globalIgnores(["dist", "public/mockServiceWorker.js", "src/components/ui"]),
 
   {
     files: ["**/*.{js,jsx,ts,tsx}"],

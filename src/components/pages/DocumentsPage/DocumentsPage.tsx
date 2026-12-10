@@ -2,8 +2,14 @@
 import axios from "axios";
 import { cn } from "cn";
 import { CircleHelp, Cloud, Filter, Plus, X } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useParams } from "react-router-dom";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useParams, useSearchParams } from "react-router-dom";
 
 import { getWorkspaceDocuments, uploadDocument } from "@/api/documentsApi";
 import { UploadFilesDialog } from "@/components/organisms/UploadFilesDialog";
@@ -45,6 +51,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { WorkspaceDocument } from "@/types/workspaceDocument";
+import { isWorkspaceId } from "@/utils/workspaceId";
 
 export interface DocumentItem {
   id: string;
@@ -52,6 +59,14 @@ export interface DocumentItem {
   format: string;
   date: string;
   status: string;
+  failureReason?: string | null;
+}
+
+interface BackendDocumentsState {
+  workspaceId: string | null;
+  documents: DocumentItem[];
+  isLoading: boolean;
+  error: string;
 }
 
 const mapWorkspaceDocument = (document: WorkspaceDocument): DocumentItem => {
@@ -73,6 +88,7 @@ const mapWorkspaceDocument = (document: WorkspaceDocument): DocumentItem => {
       ? ""
       : createdAt.toLocaleDateString(),
     status,
+    failureReason: document.failure_reason,
   };
 };
 
@@ -91,75 +107,144 @@ export const DocumentsPage = ({
   handleAttachFiles,
 }: DocumentsPageProps) => {
   const { workspaceId } = useParams<{ workspaceId: string }>();
-  const [backendDocuments, setBackendDocuments] = useState<DocumentItem[]>([]);
-  const [isLoadingBackend, setIsLoadingBackend] = useState(
-    documents === undefined,
+  const validWorkspaceId = isWorkspaceId(workspaceId) ? workspaceId : null;
+  const [searchParams] = useSearchParams();
+  const sourceDocumentId = searchParams.get("documentId");
+  const parsedSourcePage = Number(searchParams.get("page"));
+  const sourcePage =
+    Number.isInteger(parsedSourcePage) && parsedSourcePage > 0
+      ? parsedSourcePage
+      : null;
+  const [backendState, setBackendState] = useState<BackendDocumentsState>(
+    () => ({
+      workspaceId: validWorkspaceId,
+      documents: [],
+      isLoading: documents === undefined && validWorkspaceId !== null,
+      error: "",
+    }),
   );
-  const [documentError, setDocumentError] = useState("");
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [activeErrorDocumentId, setActiveErrorDocumentId] = useState<
     string | null
   >(null);
+  const activeWorkspaceIdRef = useRef(validWorkspaceId);
+  const hasCurrentBackendState = backendState.workspaceId === validWorkspaceId;
+  const backendDocuments = hasCurrentBackendState ? backendState.documents : [];
+  const documentError = hasCurrentBackendState ? backendState.error : "";
   const displayedDocuments = documents ?? backendDocuments;
-  const displayedLoading = isLoading ?? isLoadingBackend;
+  const selectedSource = displayedDocuments.find(
+    (document) => document.id === sourceDocumentId,
+  );
+  const displayedLoading =
+    isLoading ??
+    (validWorkspaceId !== null &&
+      (!hasCurrentBackendState || backendState.isLoading));
   const hasPendingDocuments =
+    validWorkspaceId !== null &&
     documents === undefined &&
     backendDocuments.some((document) => document.status === "Processing");
   let documentState: ReactNode = null;
 
   useEffect(() => {
-    if (!workspaceId || documents !== undefined) {
+    activeWorkspaceIdRef.current = validWorkspaceId;
+  }, [validWorkspaceId]);
+
+  useEffect(() => {
+    if (!sourceDocumentId || displayedLoading) return;
+
+    document
+      .getElementById(`document-${sourceDocumentId}`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [displayedLoading, sourceDocumentId]);
+
+  useEffect(() => {
+    if (!validWorkspaceId || documents !== undefined) {
       return undefined;
     }
 
     const controller = new AbortController();
 
-    getWorkspaceDocuments(workspaceId, controller.signal)
+    getWorkspaceDocuments(validWorkspaceId, controller.signal)
       .then((response) => {
-        if (!controller.signal.aborted) {
-          setBackendDocuments(response.map(mapWorkspaceDocument));
-          setDocumentError("");
+        if (
+          !controller.signal.aborted &&
+          activeWorkspaceIdRef.current === validWorkspaceId
+        ) {
+          setBackendState({
+            workspaceId: validWorkspaceId,
+            documents: response.map(mapWorkspaceDocument),
+            isLoading: false,
+            error: "",
+          });
         }
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted || axios.isCancel(error)) {
+        if (
+          controller.signal.aborted ||
+          activeWorkspaceIdRef.current !== validWorkspaceId ||
+          axios.isCancel(error)
+        ) {
           return;
         }
 
-        setDocumentError(
-          error instanceof Error ? error.message : "Unable to load documents.",
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoadingBackend(false);
+        setBackendState((current) => ({
+          workspaceId: validWorkspaceId,
+          documents:
+            current.workspaceId === validWorkspaceId ? current.documents : [],
+          isLoading: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to load documents.",
+        }));
       });
 
     return () => {
       controller.abort();
     };
-  }, [documents, workspaceId]);
+  }, [documents, validWorkspaceId]);
 
   const refreshDocuments = useCallback(
     async (signal?: AbortSignal) => {
-      if (!workspaceId || documents !== undefined) return;
+      if (!validWorkspaceId || documents !== undefined) return;
 
       try {
-        const response = await getWorkspaceDocuments(workspaceId, signal);
-        if (signal?.aborted) return;
+        const response = await getWorkspaceDocuments(validWorkspaceId, signal);
+        if (
+          signal?.aborted ||
+          activeWorkspaceIdRef.current !== validWorkspaceId
+        ) {
+          return;
+        }
 
-        setBackendDocuments(response.map(mapWorkspaceDocument));
-        setDocumentError("");
+        setBackendState({
+          workspaceId: validWorkspaceId,
+          documents: response.map(mapWorkspaceDocument),
+          isLoading: false,
+          error: "",
+        });
       } catch (error) {
-        if (signal?.aborted || axios.isCancel(error)) return;
+        if (
+          signal?.aborted ||
+          activeWorkspaceIdRef.current !== validWorkspaceId ||
+          axios.isCancel(error)
+        ) {
+          return;
+        }
 
-        setDocumentError(
-          error instanceof Error
-            ? error.message
-            : "Unable to refresh documents.",
-        );
+        setBackendState((current) => ({
+          workspaceId: validWorkspaceId,
+          documents:
+            current.workspaceId === validWorkspaceId ? current.documents : [],
+          isLoading: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Unable to refresh documents.",
+        }));
       }
     },
-    [documents, workspaceId],
+    [documents, validWorkspaceId],
   );
 
   useEffect(() => {
@@ -185,44 +270,78 @@ export const DocumentsPage = ({
     files: File[],
     onProgress: (file: File, percentage: number) => void,
   ) => {
-    if (handleAttachFiles) {
-      await handleAttachFiles(files, onProgress);
-      await refreshDocuments();
-      return;
-    }
-
-    if (!workspaceId) {
+    if (!validWorkspaceId) {
       throw new Error("Workspace is not ready yet. Please try again.");
     }
 
+    if (handleAttachFiles) {
+      await handleAttachFiles(files, onProgress);
+      if (activeWorkspaceIdRef.current === validWorkspaceId) {
+        await refreshDocuments();
+      }
+      return;
+    }
+
+    const uploadWorkspaceId = validWorkspaceId;
     const uploaded = await files.reduce<Promise<WorkspaceDocument[]>>(
       async (previousUploads, file) => {
         const uploadedDocuments = await previousUploads;
-        const document = await uploadDocument(workspaceId, file, (percentage) =>
-          onProgress(file, percentage),
+        if (activeWorkspaceIdRef.current !== uploadWorkspaceId) {
+          return uploadedDocuments;
+        }
+
+        const document = await uploadDocument(
+          uploadWorkspaceId,
+          file,
+          (percentage) => onProgress(file, percentage),
         );
+        if (activeWorkspaceIdRef.current !== uploadWorkspaceId) {
+          return [...uploadedDocuments, document];
+        }
+
         const nextDocuments = [...uploadedDocuments, document];
-        setBackendDocuments((currentDocuments) => {
+        setBackendState((current) => {
+          if (activeWorkspaceIdRef.current !== uploadWorkspaceId) {
+            return current;
+          }
+
           const byId = new Map(
-            currentDocuments.map((currentDocument) => [
-              currentDocument.id,
-              currentDocument,
-            ]),
+            (current.workspaceId === uploadWorkspaceId
+              ? current.documents
+              : []
+            ).map((currentDocument) => [currentDocument.id, currentDocument]),
           );
           byId.set(document.id, mapWorkspaceDocument(document));
-          return Array.from(byId.values());
+          return {
+            workspaceId: uploadWorkspaceId,
+            documents: Array.from(byId.values()),
+            isLoading: false,
+            error: "",
+          };
         });
         return nextDocuments;
       },
       Promise.resolve([]),
     );
 
-    if (uploaded.length > 0) {
+    if (
+      uploaded.length > 0 &&
+      activeWorkspaceIdRef.current === uploadWorkspaceId
+    ) {
       await refreshDocuments();
     }
   };
 
-  if (displayedLoading) {
+  if (!validWorkspaceId) {
+    documentState = (
+      <div className="flex flex-1 items-center justify-center">
+        <p role="alert" className="text-sm text-destructive">
+          This workspace link is invalid. Return to Documents to open a valid
+          workspace.
+        </p>
+      </div>
+    );
+  } else if (displayedLoading) {
     documentState = (
       <div className="flex flex-1 items-center justify-center">
         Loading documents...
@@ -273,6 +392,29 @@ export const DocumentsPage = ({
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 bg-muted/40 px-10 py-6 main:bg-transparent">
+        {sourceDocumentId && (
+          <div
+            role="status"
+            className="rounded-lg border bg-background px-4 py-3 text-sm"
+          >
+            {selectedSource ? (
+              <>
+                <p className="font-medium">
+                  Selected source: {selectedSource.filename}
+                  {sourcePage && ` · Page ${sourcePage}`}
+                </p>
+                <p className="mt-1 text-muted-foreground">
+                  The document preview is not available here yet; the selected
+                  document is highlighted in the list.
+                </p>
+              </>
+            ) : (
+              <p className="text-muted-foreground">
+                This source could not be found in the current workspace.
+              </p>
+            )}
+          </div>
+        )}
         <div className="relative">
           {documentError && (
             <p role="alert" className="mb-3 text-sm text-destructive">
@@ -300,7 +442,15 @@ export const DocumentsPage = ({
             <TableBody>
               {!displayedLoading &&
                 displayedDocuments.map((document) => (
-                  <TableRow key={document.id}>
+                  <TableRow
+                    key={document.id}
+                    id={`document-${document.id}`}
+                    className={
+                      document.id === sourceDocumentId
+                        ? "scroll-mt-6 bg-primary/10"
+                        : undefined
+                    }
+                  >
                     <TableCell>{document.filename}</TableCell>
                     <TableCell>{document.format}</TableCell>
                     <TableCell>{document.date}</TableCell>
@@ -335,12 +485,11 @@ export const DocumentsPage = ({
                             <Card className="w-full gap-0 rounded-2xl border-0 py-4 shadow-none ring-0">
                               <CardHeader className="relative flex flex-col pr-12.25 pl-2.25">
                                 <CardTitle className="text-sm">
-                                  Upload failed
+                                  Document processing failed
                                 </CardTitle>
                                 <CardDescription className="text-xs">
-                                  Please check that your file is in a supported
-                                  format and doesn&apos;t exceed the maximum
-                                  file size.
+                                  {document.failureReason ??
+                                    "The document could not be processed. Please check that it uses a supported format and meets the file size limit."}
                                 </CardDescription>
                               </CardHeader>
                               <CardAction className="absolute top-1/2 right-2.25 -translate-y-1/2">
