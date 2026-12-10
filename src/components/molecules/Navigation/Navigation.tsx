@@ -1,4 +1,5 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 
 import {
@@ -17,34 +18,79 @@ import {
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
 
-export const Navigation = ({
-  items,
-}: {
-  items: {
+interface NavigationItem {
+  title: string;
+  url: string;
+  icon?: LucideIcon;
+  isActive?: boolean;
+  items?: {
+    id?: string;
     title: string;
     url: string;
-    icon?: LucideIcon;
-    isActive?: boolean;
-    items?: {
-      title: string;
-      url: string;
-    }[];
+    disabled?: boolean;
   }[];
+}
+
+const NavigationGroup = ({
+  item,
+  pathname,
+  search,
+}: {
+  item: NavigationItem & { items: NonNullable<NavigationItem["items"]> };
+  pathname: string;
+  search: string;
 }) => {
-  const { pathname } = useLocation();
+  const [open, setOpen] = useState(Boolean(item.isActive));
+
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="group/collapsible"
+    >
+      <SidebarMenuItem>
+        <CollapsibleTrigger render={<SidebarMenuButton tooltip={item.title} />}>
+          {item.icon && <item.icon />}
+          <span>{item.title}</span>
+          <ChevronRight className="ml-auto transition-transform duration-200 group-data-open/collapsible:rotate-90" />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-in-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none [&[hidden]:not([hidden='until-found'])]:hidden">
+          <SidebarMenuSub>
+            {item.items.map((subItem) => (
+              <SidebarMenuSubItem key={subItem.id ?? subItem.title}>
+                {subItem.disabled ? (
+                  <SidebarMenuSubButton
+                    aria-disabled="true"
+                    tabIndex={-1}
+                    title={subItem.title}
+                  >
+                    <span>{subItem.title}</span>
+                  </SidebarMenuSubButton>
+                ) : (
+                  <SidebarMenuSubButton
+                    render={<NavLink to={subItem.url} title={subItem.title} />}
+                    isActive={`${pathname}${search}` === subItem.url}
+                  >
+                    <span>{subItem.title}</span>
+                  </SidebarMenuSubButton>
+                )}
+              </SidebarMenuSubItem>
+            ))}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+};
+
+export const Navigation = ({ items }: { items: NavigationItem[] }) => {
+  const { pathname, search } = useLocation();
 
   return (
     <SidebarGroup>
       <SidebarGroupLabel>Platform</SidebarGroupLabel>
       <SidebarMenu>
         {items.map((item) => {
-          const itemContent = (
-            <>
-              {item.icon && <item.icon />}
-              <span>{item.title}</span>
-            </>
-          );
-
           if (!item.items?.length) {
             return (
               <SidebarMenuItem key={item.title}>
@@ -53,41 +99,20 @@ export const Navigation = ({
                   isActive={pathname === item.url}
                   tooltip={item.title}
                 >
-                  {itemContent}
+                  {item.icon && <item.icon />}
+                  <span>{item.title}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             );
           }
 
           return (
-            <Collapsible
-              key={item.title}
-              defaultOpen={item.isActive}
-              className="group/collapsible"
-            >
-              <SidebarMenuItem>
-                <CollapsibleTrigger
-                  render={<SidebarMenuButton tooltip={item.title} />}
-                >
-                  {itemContent}
-                  <ChevronRight className="ml-auto transition-transform duration-200 group-data-open/collapsible:rotate-90" />
-                </CollapsibleTrigger>
-                <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-in-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none [&[hidden]:not([hidden='until-found'])]:hidden">
-                  <SidebarMenuSub>
-                    {item.items.map((subItem) => (
-                      <SidebarMenuSubItem key={subItem.title}>
-                        <SidebarMenuSubButton
-                          render={<NavLink to={subItem.url} />}
-                          isActive={pathname === subItem.url}
-                        >
-                          <span>{subItem.title}</span>
-                        </SidebarMenuSubButton>
-                      </SidebarMenuSubItem>
-                    ))}
-                  </SidebarMenuSub>
-                </CollapsibleContent>
-              </SidebarMenuItem>
-            </Collapsible>
+            <NavigationGroup
+              key={`${item.title}-${item.isActive ? "active" : "inactive"}`}
+              item={{ ...item, items: item.items }}
+              pathname={pathname}
+              search={search}
+            />
           );
         })}
       </SidebarMenu>

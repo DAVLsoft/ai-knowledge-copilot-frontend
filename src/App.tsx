@@ -6,6 +6,7 @@ import { getCurrentUser, refreshAccessToken } from "@/api/authAPI";
 import { subscribeAuthSync } from "@/api/authSync";
 import { DocumentsPage } from "@/components/pages/DocumentsPage";
 import { LoginPage } from "@/components/pages/LoginPage";
+import { NewChatPage } from "@/components/pages/NewChatPage";
 import { NotFoundPage } from "@/components/pages/NotFoundPage";
 import { RegisterPage } from "@/components/pages/RegisterPage";
 import { WorkspacesPage } from "@/components/pages/WorkspacesPage";
@@ -179,8 +180,12 @@ export const App = () => {
 
           <Route element={<WorkspaceTemplate />}>
             <Route
-              element={<DocumentsPage />}
               path={ROUTES.workspaceDocumentsPattern}
+              element={<DocumentsPage />}
+            />
+            <Route
+              path={ROUTES.workspaceChatPattern}
+              element={<NewChatPage />}
             />
           </Route>
         </Route>

@@ -3,7 +3,6 @@ import axios, { type InternalAxiosRequestConfig } from "axios";
 import { ApiError, normalizeApiError } from "@/api/apiError";
 import {
   apiBaseURL,
-  apiDefaultHeaders,
   apiWithCredentials,
   isTokenExpiringSoon,
   refreshAccessTokenOnce,
@@ -36,7 +35,6 @@ export const api = axios.create({
   baseURL: apiBaseURL,
   timeout: 15_000,
   withCredentials: apiWithCredentials,
-  headers: apiDefaultHeaders,
 });
 
 const emitApiError = (error: ApiError) => {
