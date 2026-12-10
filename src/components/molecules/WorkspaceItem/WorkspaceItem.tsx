@@ -104,7 +104,7 @@ export const WorkspaceItem = ({ workspace }: Props) => {
         )}
         <div className="mt-auto pt-4">
           <Link
-            to={ROUTES.workspaceDocuments(workspace.id)}
+            to={ROUTES.workspaceDefault(workspace)}
             className={cn(
               buttonVariants({ variant: "outline" }),
               "group w-full main:border-ring",
@@ -122,7 +122,6 @@ export const WorkspaceItem = ({ workspace }: Props) => {
         </div>
       </div>
       <EditWorkspaceDialog
-        key={`${workspace.id}-${workspace.name}`}
         workspace={workspace}
         isEditDialogOpen={isEditDialogOpen}
         setIsEditDialogOpen={setIsEditDialogOpen}

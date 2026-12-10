@@ -35,9 +35,8 @@ export const UploadFileRow = ({
   uploadError,
   onRemove,
 }: UploadFileRowProps) => {
-  let attachmentState: "done" | "idle" | "uploading" | "processing" | "error" =
-    "idle";
-  let uploadDescription = `Waiting... · ${formatFileSize(file.size)}`;
+  let attachmentState: "done" | "idle" | "uploading" | "processing" | "error";
+  let uploadDescription: string;
 
   if (uploadError) {
     attachmentState = "error";
@@ -47,10 +46,13 @@ export const UploadFileRow = ({
     uploadDescription =
       percentage === 0
         ? `Starting upload... · ${formatFileSize(file.size)}`
-        : `Uploading progress... · ${percentage}% · ${formatFileSize(file.size)}`;
+        : `Uploading... · ${percentage}% · ${formatFileSize(file.size)}`;
   } else if (percentage === 100) {
     attachmentState = "done";
-    uploadDescription = `Ready to attach · ${formatFileSize(file.size)}`;
+    uploadDescription = `Uploaded · ${formatFileSize(file.size)}`;
+  } else {
+    attachmentState = "idle";
+    uploadDescription = `Ready to upload · ${formatFileSize(file.size)}`;
   }
 
   return (

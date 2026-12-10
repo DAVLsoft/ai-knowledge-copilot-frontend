@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Route, Routes, useNavigate } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
 import { getCurrentUser, refreshAccessToken } from "@/api/authAPI";
@@ -19,6 +25,7 @@ import { ProtectedRoute } from "@/routes/ProtectedRoute";
 import { WorkspaceBootstrap } from "@/routes/WorkspaceBootstrap";
 import { WorkspaceEntryRedirect } from "@/routes/WorkspaceEntryRedirect";
 import { useAuthStore } from "@/stores/authStore";
+import { useChatStore } from "@/stores/chatStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { User } from "@/types/user";
 
@@ -79,6 +86,19 @@ const bootstrapAuth = async (): Promise<BootstrapResult> => {
   }
 };
 
+const WorkspaceIndexRedirect = () => {
+  const { workspaceId } = useParams<{ workspaceId: string }>();
+  const workspace = useWorkspaceStore((state) =>
+    state.workspaces.find((item) => item.id === workspaceId),
+  );
+
+  if (!workspace) {
+    return <Navigate to={ROUTES.workspaces} replace />;
+  }
+
+  return <Navigate to={ROUTES.workspaceDefault(workspace)} replace />;
+};
+
 export const App = () => {
   const navigate = useNavigate();
   const bootstrapRequest = useRef<Promise<BootstrapResult> | null>(null);
@@ -86,15 +106,22 @@ export const App = () => {
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
   useEffect(() => {
-    return subscribeAuthSync(() => {
-      // Account changed in another tab; clear cached workspaces and reset route.
-      useWorkspaceStore.getState().reset();
-      navigate(ROUTES.home, { replace: true });
+    return subscribeAuthSync({
+      onLoggedIn: () => {
+        setBootstrapError(null);
+      },
+      onAccountChanged: () => {
+        // Account changed in another tab; clear cached workspaces and chats and reset route.
+        useChatStore.getState().reset();
+        useWorkspaceStore.getState().reset();
+        navigate(ROUTES.home, { replace: true });
+      },
     });
   }, [navigate]);
 
   useEffect(() => {
     let cancelled = false;
+    const startSessionVersion = useAuthStore.getState().sessionVersion;
 
     bootstrapRequest.current ??= bootstrapAuth();
 
@@ -102,10 +129,18 @@ export const App = () => {
       .then((result) => {
         if (cancelled) return;
 
+        const currentAuth = useAuthStore.getState();
+        if (
+          currentAuth.sessionVersion !== startSessionVersion ||
+          currentAuth.status === "authenticated"
+        ) {
+          return;
+        }
+
         if (result.kind === "authenticated") {
           setBootstrapError(null);
-          useAuthStore.getState().setUser(result.user);
-          useAuthStore.getState().setStatus("authenticated");
+          currentAuth.setUser(result.user);
+          currentAuth.setStatus("authenticated");
           return;
         }
 
@@ -115,16 +150,24 @@ export const App = () => {
         }
 
         setBootstrapError(null);
-        useAuthStore.getState().logout();
+        currentAuth.logout();
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
-          setBootstrapError(
-            error instanceof Error
-              ? error.message
-              : "Unable to restore your session. Please try again.",
-          );
+        if (cancelled) return;
+
+        const currentAuth = useAuthStore.getState();
+        if (
+          currentAuth.sessionVersion !== startSessionVersion ||
+          currentAuth.status === "authenticated"
+        ) {
+          return;
         }
+
+        setBootstrapError(
+          error instanceof Error
+            ? error.message
+            : "Unable to restore your session. Please try again.",
+        );
       });
 
     return () => {
@@ -179,6 +222,10 @@ export const App = () => {
           <Route path={ROUTES.workspaces} element={<WorkspacesPage />} />
 
           <Route element={<WorkspaceTemplate />}>
+            <Route
+              path={ROUTES.workspacePattern}
+              element={<WorkspaceIndexRedirect />}
+            />
             <Route
               path={ROUTES.workspaceDocumentsPattern}
               element={<DocumentsPage />}

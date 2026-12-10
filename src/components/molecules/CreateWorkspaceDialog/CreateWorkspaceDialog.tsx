@@ -109,6 +109,7 @@ export const CreateWorkspaceDialog = ({
                 id={inputId}
                 name="workspaceName"
                 value={name}
+                maxLength={255}
                 disabled={isCreatingWorkspace}
                 aria-invalid={formError ? true : undefined}
                 aria-describedby={formError ? errorId : undefined}

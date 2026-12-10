@@ -2,6 +2,7 @@ import { SearchXIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Outlet } from "react-router-dom";
 
+import { ApiError } from "@/api/apiError";
 import { createWorkspace, getAllWorkspaces } from "@/api/workspacesApi";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,12 +17,31 @@ import { useAuthStore } from "@/stores/authStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Workspace } from "@/types/workspace";
 
+const DEFAULT_WORKSPACE_NAME = "My Workspace";
+
+const isDuplicateWorkspaceError = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  (error.status === 409 || /already exists/iu.test(error.message));
+
 const loadInitialWorkspaces = async (): Promise<Workspace[]> => {
   const workspaces = await getAllWorkspaces();
 
   if (workspaces.length === 0) {
-    const newWorkspace = await createWorkspace("My Workspace");
-    return [newWorkspace];
+    try {
+      const newWorkspace = await createWorkspace(DEFAULT_WORKSPACE_NAME);
+      return [newWorkspace];
+    } catch (error) {
+      if (!isDuplicateWorkspaceError(error)) {
+        throw error;
+      }
+
+      const existingWorkspaces = await getAllWorkspaces();
+      if (existingWorkspaces.length > 0) {
+        return existingWorkspaces;
+      }
+
+      throw error;
+    }
   }
 
   return workspaces;

@@ -18,6 +18,7 @@ export const createChatSession = async (
   const { data: session } = await api.post<ChatSession>(
     `/workspaces/${validWorkspaceId}/chats`,
     data,
+    { suppressErrorToast: true },
   );
 
   return session;
@@ -29,6 +30,7 @@ export const getChatSessions = async (
   const validWorkspaceId = requireWorkspaceId(workspaceId);
   const { data } = await api.get<ChatSessionsListResponse>(
     `/workspaces/${validWorkspaceId}/chats`,
+    { suppressErrorToast: true },
   );
 
   return data;

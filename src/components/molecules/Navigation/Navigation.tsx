@@ -31,6 +31,30 @@ interface NavigationItem {
   }[];
 }
 
+const isSubItemActive = (
+  pathname: string,
+  search: string,
+  subItemUrl: string,
+): boolean => {
+  if (!subItemUrl || subItemUrl === "#") return false;
+
+  const [targetPathname, targetQuery = ""] = subItemUrl.split("?");
+  if (pathname !== targetPathname) return false;
+
+  if (!targetQuery) return true;
+
+  const currentParams = new URLSearchParams(search);
+  const targetParams = new URLSearchParams(targetQuery);
+
+  for (const [key, value] of targetParams.entries()) {
+    if (currentParams.get(key) !== value) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const NavigationGroup = ({
   item,
   pathname,
@@ -40,7 +64,16 @@ const NavigationGroup = ({
   pathname: string;
   search: string;
 }) => {
-  const [open, setOpen] = useState(Boolean(item.isActive));
+  const isActive = Boolean(item.isActive);
+  const [open, setOpen] = useState(isActive);
+  const [prevIsActive, setPrevIsActive] = useState(isActive);
+
+  if (isActive !== prevIsActive) {
+    setPrevIsActive(isActive);
+    if (isActive) {
+      setOpen(true);
+    }
+  }
 
   return (
     <Collapsible
@@ -69,7 +102,7 @@ const NavigationGroup = ({
                 ) : (
                   <SidebarMenuSubButton
                     render={<NavLink to={subItem.url} title={subItem.title} />}
-                    isActive={`${pathname}${search}` === subItem.url}
+                    isActive={isSubItemActive(pathname, search, subItem.url)}
                   >
                     <span>{subItem.title}</span>
                   </SidebarMenuSubButton>
@@ -96,7 +129,7 @@ export const Navigation = ({ items }: { items: NavigationItem[] }) => {
               <SidebarMenuItem key={item.title}>
                 <SidebarMenuButton
                   render={<NavLink to={item.url} aria-label={item.title} />}
-                  isActive={pathname === item.url}
+                  isActive={item.isActive ?? pathname === item.url}
                   tooltip={item.title}
                 >
                   {item.icon && <item.icon />}
@@ -108,7 +141,7 @@ export const Navigation = ({ items }: { items: NavigationItem[] }) => {
 
           return (
             <NavigationGroup
-              key={`${item.title}-${item.isActive ? "active" : "inactive"}`}
+              key={item.title}
               item={{ ...item, items: item.items }}
               pathname={pathname}
               search={search}

@@ -5,6 +5,7 @@ import type {
   WorkspacesQueryParams,
   WorkspacesResponse,
 } from "@/types/workspace";
+import { requireWorkspaceId } from "@/utils/workspaceId";
 
 const WORKSPACES_PAGE_LIMIT = 100;
 
@@ -47,9 +48,13 @@ export const getAllWorkspaces = async (
 ): Promise<Workspace[]> => fetchWorkspacePages(0, new Map(), signal);
 
 export const createWorkspace = async (name: string): Promise<Workspace> => {
-  const { data } = await api.post<WorkspaceMutationResponse>("/workspaces", {
-    name: name.trim(),
-  });
+  const { data } = await api.post<WorkspaceMutationResponse>(
+    "/workspaces",
+    {
+      name: name.trim(),
+    },
+    { suppressErrorToast: true },
+  );
   return {
     ...data,
     documents_count: 0,
@@ -60,15 +65,18 @@ export const updateWorkspace = async (
   workspaceId: string,
   name: string,
 ): Promise<WorkspaceMutationResponse> => {
+  const validWorkspaceId = requireWorkspaceId(workspaceId);
   const { data } = await api.patch<WorkspaceMutationResponse>(
-    `/workspaces/${workspaceId}`,
+    `/workspaces/${validWorkspaceId}`,
     {
       name: name.trim(),
     },
+    { suppressErrorToast: true },
   );
   return data;
 };
 
 export const deleteWorkspace = async (workspaceId: string): Promise<void> => {
-  await api.delete(`/workspaces/${workspaceId}`);
+  const validWorkspaceId = requireWorkspaceId(workspaceId);
+  await api.delete(`/workspaces/${validWorkspaceId}`);
 };

@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
+import { useChatStore } from "@/stores/chatStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { Workspace } from "@/types/workspace";
 
@@ -38,6 +39,7 @@ export const DeleteWorkspaceDialog = ({
     useState<boolean>(false);
 
   const removeWorkspaceFromStore = () => {
+    useChatStore.getState().removeWorkspace(workspace.id);
     const store = useWorkspaceStore.getState();
     store.setWorkspaces(
       store.workspaces.filter(({ id }) => id !== workspace.id),

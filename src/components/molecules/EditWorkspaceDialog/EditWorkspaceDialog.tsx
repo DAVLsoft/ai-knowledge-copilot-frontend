@@ -34,7 +34,16 @@ export const EditWorkspaceDialog = ({
   const [isUpdatingWorkspace, setIsUpdatingWorkspace] =
     useState<boolean>(false);
   const [newName, setNewName] = useState(workspace.name);
+  const [prevDialogOpen, setPrevDialogOpen] = useState(isEditDialogOpen);
   const [formError, setFormError] = useState<string | null>(null);
+
+  if (isEditDialogOpen !== prevDialogOpen) {
+    setPrevDialogOpen(isEditDialogOpen);
+    if (isEditDialogOpen) {
+      setNewName(workspace.name);
+      setFormError(null);
+    }
+  }
 
   const trimmedName = newName.trim();
   const isNameTheSame = workspace.name.trim() === trimmedName;
@@ -134,6 +143,7 @@ export const EditWorkspaceDialog = ({
                 id={inputId}
                 name="workspaceName"
                 value={newName}
+                maxLength={255}
                 disabled={isUpdatingWorkspace}
                 aria-invalid={formError ? true : undefined}
                 aria-describedby={formError ? errorId : undefined}

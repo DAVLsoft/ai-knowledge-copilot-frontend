@@ -1,182 +1,92 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 
-import { ApiError } from "@/api/apiError";
-import { createChatSession, getChatSessions } from "@/api/chatsApi";
-import type { ChatSession } from "@/types/chat";
+import { useChatStore } from "@/stores/chatStore";
 
-interface ChatSessionState {
-  workspaceId?: string;
-  sessions: ChatSession[];
-  isLoading: boolean;
-  error: string | null;
-}
+const EMPTY_SESSIONS: never[] = [];
 
 export const useChatSession = (workspaceId?: string) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedChatId = searchParams.get("chatId");
-  const pendingCreation = useRef<{
-    workspaceId: string;
-    promise: Promise<ChatSession>;
-  } | null>(null);
-  const [sessionState, setSessionState] = useState<ChatSessionState>({
-    sessions: [],
-    isLoading: Boolean(workspaceId),
-    error: null,
-  });
+  const isNewChat = requestedChatId === null;
+
+  const workspaceEntry = useChatStore((state) =>
+    workspaceId ? state.sessionsByWorkspace[workspaceId] : undefined,
+  );
 
   useEffect(() => {
-    const active = { current: true };
-    const isActive = () => active.current;
+    if (!workspaceId) return;
 
-    if (!workspaceId) {
-      return () => {
-        active.current = false;
-      };
+    useChatStore
+      .getState()
+      .fetchSessions(workspaceId)
+      .catch(() => undefined);
+  }, [workspaceId]);
+
+  const sessions = workspaceEntry?.sessions ?? EMPTY_SESSIONS;
+  const selectedSession =
+    requestedChatId === null
+      ? undefined
+      : sessions.find((session) => session.id === requestedChatId);
+  const selectedChatId = selectedSession?.id;
+
+  const isSessionLoading = Boolean(
+    workspaceId &&
+    !isNewChat &&
+    (!workspaceEntry || workspaceEntry.status === "loading"),
+  );
+
+  let sessionError: string | null = null;
+  let canRetrySession = false;
+  if (workspaceId && !isNewChat && !isSessionLoading) {
+    if (workspaceEntry?.status === "error") {
+      sessionError = workspaceEntry.error;
+      canRetrySession = true;
+    } else if (!selectedSession) {
+      sessionError = "That chat session was not found in this workspace.";
     }
+  }
 
-    getChatSessions(workspaceId)
-      .then(async (sessions) => {
-        if (!isActive()) return;
+  const retryFetchSessions = useCallback(() => {
+    if (!workspaceId) return;
 
-        if (requestedChatId === null) {
-          const mostRecentSession = sessions
-            .toSorted(
-              (first, second) =>
-                Date.parse(second.updated_at) - Date.parse(first.updated_at),
-            )
-            .at(0);
+    useChatStore
+      .getState()
+      .fetchSessions(workspaceId, { force: true })
+      .catch(() => undefined);
+  }, [workspaceId]);
 
-          if (mostRecentSession) {
-            setSessionState({
-              workspaceId,
-              sessions,
-              isLoading: false,
-              error: null,
-            });
-            setSearchParams(
-              (current) => {
-                const next = new URLSearchParams(current);
-                next.set("chatId", mostRecentSession.id);
-                return next;
-              },
-              { replace: true },
-            );
-            return;
-          }
+  const selectChatSession = useCallback(
+    (chatId: string, options?: { replace?: boolean }) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.set("chatId", chatId);
+          return next;
+        },
+        { replace: options?.replace },
+      );
+    },
+    [setSearchParams],
+  );
 
-          const creation =
-            pendingCreation.current?.workspaceId === workspaceId
-              ? pendingCreation.current
-              : {
-                  workspaceId,
-                  promise: createChatSession(workspaceId, { title: null }),
-                };
-          pendingCreation.current = creation;
-
-          const createdSession = await creation.promise.catch(
-            (error: unknown) => {
-              if (pendingCreation.current?.workspaceId === workspaceId) {
-                pendingCreation.current = null;
-              }
-              throw error;
-            },
-          );
-          if (!isActive()) return;
-
-          setSessionState({
-            workspaceId,
-            sessions: [createdSession, ...sessions],
-            isLoading: false,
-            error: null,
-          });
-          setSearchParams(
-            (current) => {
-              const next = new URLSearchParams(current);
-              next.set("chatId", createdSession.id);
-              return next;
-            },
-            { replace: true },
-          );
-          window.dispatchEvent(
-            new CustomEvent("app:chat-sessions-updated", {
-              detail: { workspaceId },
-            }),
-          );
-          return;
-        }
-
-        const selectedSession = sessions.find(
-          (session) => session.id === requestedChatId,
-        );
-        if (!selectedSession) {
-          setSessionState({
-            workspaceId,
-            sessions,
-            isLoading: false,
-            error: "That chat session was not found in this workspace.",
-          });
-          return;
-        }
-
-        setSessionState({
-          workspaceId,
-          sessions,
-          isLoading: false,
-          error: null,
-        });
-      })
-      .catch((error: unknown) => {
-        if (!isActive()) return;
-
-        setSessionState({
-          workspaceId,
-          sessions: [],
-          isLoading: false,
-          error:
-            error instanceof ApiError || error instanceof Error
-              ? error.message
-              : "Unable to load chat sessions.",
-        });
-      });
-
-    return () => {
-      active.current = false;
-    };
-  }, [requestedChatId, setSearchParams, workspaceId]);
-
-  const sessions =
-    sessionState.workspaceId === workspaceId ? sessionState.sessions : [];
-  const selectedChatId =
-    sessionState.workspaceId === workspaceId &&
-    sessions.some((session) => session.id === requestedChatId)
-      ? (requestedChatId ?? undefined)
-      : undefined;
-
-  const selectChatSession = (chatId: string) => {
-    setSearchParams((current) => {
-      const next = new URLSearchParams(current);
-      next.set("chatId", chatId);
-      return next;
-    });
-  };
-
-  const clearSelectedChatSession = () => {
+  const clearSelectedChatSession = useCallback(() => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       next.delete("chatId");
       return next;
     });
-  };
+  }, [setSearchParams]);
 
   return {
     sessions,
+    selectedSession,
     selectedChatId,
-    isSessionLoading:
-      Boolean(workspaceId) &&
-      (sessionState.workspaceId !== workspaceId || sessionState.isLoading),
-    sessionError:
-      sessionState.workspaceId === workspaceId ? sessionState.error : null,
+    isNewChat,
+    isSessionLoading,
+    sessionError,
+    canRetrySession,
+    retryFetchSessions,
     selectChatSession,
     clearSelectedChatSession,
   };

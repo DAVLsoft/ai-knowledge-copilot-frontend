@@ -47,7 +47,14 @@ export const WorkspaceSwitcher = () => {
                   <SidebarMenuSubItem key={workspace.id}>
                     <SidebarMenuSubButton
                       render={
-                        <Link to={ROUTES.workspaceDocuments(workspace.id)} />
+                        <Link
+                          to={ROUTES.workspaceDefault(workspace)}
+                          onClick={() =>
+                            useWorkspaceStore
+                              .getState()
+                              .setCurrentWorkspace(workspace)
+                          }
+                        />
                       }
                     >
                       <span>{workspace.name}</span>

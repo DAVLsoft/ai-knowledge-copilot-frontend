@@ -7,10 +7,7 @@ export const WorkspaceEntryRedirect = () => {
   const workspaces = useWorkspaceStore((state) => state.workspaces);
 
   if (workspaces.length === 1) {
-    // Check documents here
-    return (
-      <Navigate to={ROUTES.workspaceDocuments(workspaces[0].id)} replace />
-    );
+    return <Navigate to={ROUTES.workspaceDefault(workspaces[0])} replace />;
   }
 
   return <Navigate to={ROUTES.workspaces} replace />;

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import { useChatStore } from "@/stores/chatStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { User } from "@/types/user";
 
@@ -52,6 +53,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   setStatus: (status: Status) => set({ status }),
   setUser: (user) => set({ user }),
   logout: () => {
+    useChatStore.getState().reset();
     useWorkspaceStore.getState().reset();
     set((state) => ({
       accessToken: null,

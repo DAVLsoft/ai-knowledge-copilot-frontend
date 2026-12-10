@@ -147,7 +147,18 @@ export const waitForCrossTabRefreshedToken = async (
   });
 };
 
-export const subscribeAuthSync = (onAccountChanged?: () => void) => {
+type AuthSyncCallbacks = {
+  onAccountChanged?: () => void;
+  onLoggedIn?: () => void;
+};
+
+export const subscribeAuthSync = (
+  callbacks?: AuthSyncCallbacks | (() => void),
+) => {
+  const { onAccountChanged, onLoggedIn } =
+    typeof callbacks === "function"
+      ? { onAccountChanged: callbacks, onLoggedIn: undefined }
+      : (callbacks ?? {});
   const channel = getChannel();
   if (!channel) return () => undefined;
 
@@ -172,6 +183,7 @@ export const subscribeAuthSync = (onAccountChanged?: () => void) => {
       );
       store.setUser(message.user);
       store.setStatus("authenticated");
+      onLoggedIn?.();
 
       if (previousUserId && previousUserId !== message.user.id) {
         onAccountChanged?.();

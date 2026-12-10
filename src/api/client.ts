@@ -17,6 +17,7 @@ declare module "axios" {
   interface AxiosRequestConfig {
     requiresAuth?: boolean;
     skipAuthRefresh?: boolean;
+    suppressErrorToast?: boolean;
     _authToken?: string;
     _hadAuthToken?: boolean;
     _retry?: boolean;
@@ -25,6 +26,7 @@ declare module "axios" {
   interface InternalAxiosRequestConfig {
     requiresAuth?: boolean;
     skipAuthRefresh?: boolean;
+    suppressErrorToast?: boolean;
     _authToken?: string;
     _hadAuthToken?: boolean;
     _retry?: boolean;
@@ -164,7 +166,9 @@ api.interceptors.response.use(
 
     if (!error.response) {
       const apiError = toApiError(error);
-      emitApiError(apiError);
+      if (!error.config?.suppressErrorToast) {
+        emitApiError(apiError);
+      }
       return Promise.reject(apiError);
     }
 
@@ -183,10 +187,11 @@ api.interceptors.response.use(
     }
 
     const shouldToast =
-      apiError.status === 403 ||
-      apiError.status === 404 ||
-      (apiError.status === 429 && originalRequest?.requiresAuth !== false) ||
-      (apiError.status !== null && apiError.status >= 500);
+      !originalRequest?.suppressErrorToast &&
+      (apiError.status === 403 ||
+        apiError.status === 404 ||
+        (apiError.status === 429 && originalRequest?.requiresAuth !== false) ||
+        (apiError.status !== null && apiError.status >= 500));
 
     if (shouldToast) {
       emitApiError(apiError);

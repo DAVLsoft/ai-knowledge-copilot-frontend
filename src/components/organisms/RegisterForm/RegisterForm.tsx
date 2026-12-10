@@ -1,7 +1,7 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/apiError";
 import { loginUser, registerUser } from "@/api/authAPI";
@@ -30,9 +30,8 @@ import {
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
 import fieldValidation from "@/constants/fieldValidation";
+import { ROUTES } from "@/constants/routes";
 import { useAuthStore } from "@/stores/authStore";
-
-import type { LoginFormValues } from "../LoginForm/LoginForm";
 
 type RegisterFormValues = {
   email: string;
@@ -41,6 +40,7 @@ type RegisterFormValues = {
 };
 
 export const RegisterForm = () => {
+  const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const {
     register,
@@ -86,35 +86,15 @@ export const RegisterForm = () => {
           type: "success",
         });
       } catch (error) {
-        if (error instanceof ApiError) {
-          const formFields = new Set<keyof LoginFormValues>([
-            "username",
-            "password",
-          ]);
-          let hasVisibleFieldError = false;
-
-          Object.entries(error.fieldErrors).forEach(([field, message]) => {
-            if (!formFields.has(field as keyof LoginFormValues)) return;
-
-            setError(field as keyof LoginFormValues, {
-              message,
-            });
-            hasVisibleFieldError = true;
-          });
-
-          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-          if (!hasVisibleFieldError) {
-            setError("root", {
-              message: error.message,
-            });
-          }
-
-          return;
-        }
-
-        setError("root", {
-          message: "Unexpected error. Please try again.",
+        toast.add({
+          title: "Account created. Please log in.",
+          description:
+            error instanceof Error
+              ? error.message
+              : "Automatic sign-in failed. Please log in with your new credentials.",
+          type: "warning",
         });
+        navigate(ROUTES.login, { replace: true });
       }
     } catch (error) {
       if (error instanceof ApiError) {
@@ -184,9 +164,7 @@ export const RegisterForm = () => {
                 {...register("email", fieldValidation.register.email)}
                 placeholder="Enter your email address"
                 aria-invalid={errors.email ? true : undefined}
-                aria-describedby={
-                  errors.email ? "email-error" : "email-description"
-                }
+                aria-describedby={errors.email ? "email-error" : undefined}
               />
               {errors.email && (
                 <FieldError id="email-error">{errors.email.message}</FieldError>
@@ -204,7 +182,7 @@ export const RegisterForm = () => {
                 placeholder="Enter your username"
                 aria-invalid={errors.username ? true : undefined}
                 aria-describedby={
-                  errors.username ? "username-error" : "username-description"
+                  errors.username ? "username-error" : undefined
                 }
               />
               {errors.username && (
@@ -228,7 +206,7 @@ export const RegisterForm = () => {
                   {...register("password", fieldValidation.register.password)}
                   aria-invalid={errors.password ? true : undefined}
                   aria-describedby={
-                    errors.password ? "password-error" : "password-description"
+                    errors.password ? "password-error" : undefined
                   }
                 />
                 <InputGroupButton

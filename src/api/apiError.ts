@@ -38,6 +38,10 @@ const VALIDATION_TYPE_MESSAGES: Record<string, string> = {
   missing: "This field is required.",
   string_too_short: "Value is too short.",
   string_too_long: "Value is too long.",
+  string_pattern_mismatch: "Invalid format.",
+  uuid_parsing: "Invalid identifier.",
+  int_parsing: "Must be a whole number.",
+  extra_forbidden: "Unexpected field provided.",
   value_error: "Invalid value.",
   "value_error.email": "Enter a valid email address.",
 };
@@ -90,9 +94,13 @@ const STATUS_MESSAGES: Partial<Record<number, string>> = {
   403: "You do not have access to this action.",
   404: "Resource not found.",
   409: "This request conflicts with the current state.",
+  413: "The uploaded file is too large.",
   422: "Check that the fields are filled in correctly.",
   429: "Too many requests. Please wait a moment and try again.",
   500: "A server error occurred. Please try again later.",
+  502: "The server received an invalid response upstream. Please try again.",
+  503: "The service is temporarily unavailable. Please try again later.",
+  504: "The request timed out on the server. Please try again.",
 };
 
 export const normalizeApiError = (
